@@ -1,0 +1,17 @@
+*
+!.gitignore
+!LICENSE
+!README.md
+!requirements.txt
+!test_pliegue.py
+!pliegue.py
+!data.py
+!measure.py
+!control.py
+!figure.py
+!inputs.lock.json
+!comparison.svg
+!test.csv
+!test_control.csv
+!dev.csv
+!dev_control.csv
