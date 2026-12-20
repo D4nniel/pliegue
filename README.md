@@ -6,6 +6,8 @@ When a traced sheet has a small blank patch, the direction along a fold can be s
 
 The most useful change is small enough to miss. On five held-out meshes, following local curvature reduced mean coordinate error by **4.58%** compared with the same third-order solver without directionality. It lost on one mesh. The output is a starting point for checking a surface against CT. No letters were recovered in this experiment.
 
+**Review before applying.** A `mask.tif` exclusion now protects a gap from repair. After inspecting the preview, [export only the chosen gaps](#keep-only-reviewed-gaps) into a fresh copy. The program checks the source and preview before writing.
+
 **Which gaps should a reviewer check first?** Use `--defer 20` to leave roughly one in five candidate gaps blank. On four additional meshes, this flagged 10 of the 26 largest errors per the within-mesh cutoff, compared with 7 by area. The separate CT comparison was mixed. The isotropic control matched recorded intensity profiles slightly better on average. [Inspect the four scan views, results and failure cases](CT.md).
 
 ![Mean coordinate error by surface and per-node errors in representative gaps](comparison.svg)
@@ -23,17 +25,36 @@ python pliegue.py inputs/test_500b trial
 
 By default, `data.py` retrieves eight coordinate grids and their metadata from the public Vesuvius Challenge bucket. The 32 files total about 8.8 MB. The script checks them against the included digest manifest. The main experiment then runs offline. For a local grid, skip the download and replace `inputs/test_500b` with the source directory. The real-data test requires the eight inputs. [Optional follow-up tests](CT.md) use additional public data.
 
-The destination must be new and outside the input. On the example, 58 of 65 enclosed holes get proposals covering 658 nodes. The example produces three outputs.
+The destination must be new and outside the input. On the example, 58 of 65 enclosed holes get proposals covering 658 nodes. The example produces four outputs.
 
 | File | Purpose |
 | --- | --- |
 | `trial/surface.tifxyz/` | A separate coordinate triplet with updated bounds and a fresh identifier. Known XYZ values are checked after a disk round trip. |
 | `trial/proposed.tif` | White marks proposed nodes. Use this to exclude interpolated values from reference labels. |
-| `trial/proposals.json` | Zero-based top-left bounding box coordinates, number of nodes, decision and, where available, local tensor and support count. |
+| `trial/proposals.json` | Zero-based gap ID, top-left bounding box coordinates, number of nodes, decision and, where available, local tensor and support count. |
+| `trial/review.json` | Local fingerprints of source and preview geometry, mode and any selected IDs. |
 
 For a second copy with a review queue, run `python pliegue.py inputs/test_500b checked --defer 20`. This holds back 12 of the 58 candidates, leaving 46 proposals covering 470 nodes. Sort the JSON by ascending `review_rank`. Rank 1 has the largest disagreement with a harmonic fill. A `deferred` gap stays empty in the exported surface and black in the proposal mask. The default deferral is zero.
 
-Use single-frame Float32 x.tif, y.tif and z.tif with matching dimensions, finite nonnegative coordinates, a missing value of (-1,-1,-1) and standard seg metadata in meta.json. The reader is limited to four million nodes per plane. The export contains geometry and metadata only. It does not transfer labels, textures or sidecars. Keep it separate from production data.
+## Keep only reviewed gaps
+
+Suppose you inspect the [cross-sections for gaps 6 and 14](CT.md) on `test_500b` and want to isolate them in a second copy. Use the original input and the preview from the first command above.
+
+```sh
+python pliegue.py inputs/test_500b selected --review trial --keep 6 14
+```
+
+This example exports just 20 proposed nodes in two gaps. All other holes remain empty. It demonstrates selection only. The true geometry in these holes is unknown. Always inspect neighboring slices as well as the marked position. Use `gap_id` from the log, since a review rank changes with the queue.
+
+The program recomputes the proposals from the input. The geometry fingerprints include shape, coordinates, grid scale and excluded vertices. A changed preview, different source geometry, duplicate ID, skipped gap or deferred ID stops the export before the destination is created. Keep the preview files together. The check detects stale local data and does not authenticate files from third parties.
+
+## Supported inputs
+
+Use single-frame Float32 x.tif, y.tif and z.tif with matching dimensions, finite nonnegative coordinates, a missing value of (-1,-1,-1) and standard seg metadata in meta.json. The reader is limited to four million nodes per plane.
+
+If an optional `mask.tif` is present, use a single grayscale TIFF plane with 1, 8 or 16 unsigned bits per pixel, zero for black, top-left orientation and at most 32 million pixels. Its dimensions must be integer multiples of the coordinate grid along each axis. Following the [public reader's mask convention](https://github.com/ScrollPrize/villa/blob/main/vc_reader/src/cpp/tifxyz/tifxyz.cpp), any zero in the corresponding block excludes that vertex. Pliegue conservatively skips the entire connected gap if it contains even one excluded vertex. A mask that excludes every blank can therefore prevent all fills. Unsupported masks stop the export.
+
+The source stays untouched. In the output copy, excluded coordinates become (-1,-1,-1). If a source mask was present, the copy includes a grid-resolution exclusion mask. The separate `proposed.tif` marks only the new coordinates. The export refreshes bounds and drops any stale area estimate. Other metadata may come from the source. Do not share local output directories without reviewing their contents. Textures and labels are not copied. The tests exercise generated masks and separate public grids. There has been no interactive VC3D test.
 
 ## How the direction is chosen
 

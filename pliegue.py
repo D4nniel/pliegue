@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import argparse
+import hashlib
 from uuid import uuid4
 import numpy as np
 from PIL import Image
@@ -13,7 +14,24 @@ BI = convolve2d(LAP, LAP)
 TRI = convolve2d(BI, LAP)
 KERNELS = (LAP, BI, TRI)
 
-def read_grid(folder):
+def exclusions(folder, shape):
+    """A single zero in a mask tile protects the entire corresponding vertex."""
+    mask = Path(folder)/"mask.tif"
+    if mask.is_symlink():
+        raise ValueError("Use a regular mask.tif")
+    if not mask.exists():
+        return None
+    rows,cols = shape
+    with Image.open(mask) as image:
+        h,w = image.height,image.width
+        if (image.format!="TIFF" or image.mode not in ("1","L","I;16","I;16B") or
+            image.n_frames!=1 or h*w>32_000_000 or h%rows or w%cols or
+            image.tag_v2.get(262,1)!=1 or image.tag_v2.get(274,1)!=1):
+            raise ValueError("Unsupported mask.tif format or grid dimensions")
+        pixels = np.asarray(image)
+        return (pixels==0).reshape(rows,h//rows,cols,w//cols).any(axis=(1,3))
+
+def read_surface(folder):
     planes = []
     for axis in "xyz":
         with Image.open(Path(folder) / (axis + ".tif")) as f:
@@ -27,6 +45,19 @@ def read_grid(folder):
     meta = json.loads((Path(folder) / "meta.json").read_text(encoding="utf8"))
     if meta.get("format") != "tifxyz" or meta.get("type") != "seg":
         raise ValueError("Expected tifxyz surface metadata")
+    locked = exclusions(folder,good.shape)
+    if locked is not None:
+        good = good & ~locked
+        if not good.any():
+            raise ValueError("Mask excludes all observations")
+        xyz[locked] = -1
+    return xyz, good, meta, locked
+
+def read_grid(folder):
+    """Unmasked benchmark inputs only. Use read_surface for user meshes."""
+    xyz,good,meta,locked = read_surface(folder)
+    if locked is not None:
+        raise ValueError("Use read_surface and pass locked to repair for masked grids")
     return xyz, good, meta
 
 def holes(good):
@@ -142,17 +173,24 @@ def rank(jobs):
     return sorted((i for i,j in enumerate(jobs) if j['status']=='proposed'),
                   key=lambda i:-jobs[i]['spread'])
 
-def repair(xyz,good,defer=0):
+def repair(xyz,good,defer=0,locked=None):
     """Generate proposals from the original observation mask only."""
     if not isinstance(defer,int) or not 0<=defer<=100:
         raise ValueError("Use an integer percentage from 0 to 100")
+    if locked is not None and (locked.shape!=good.shape or locked.dtype!=bool or np.any(locked & good)):
+        raise ValueError("Conflicting exclusion mask")
     out = xyz.copy()
+    if locked is not None:
+        out[locked] = -1
     log = []
     accepted = {}
     for coords in holes(good):
         origin = coords.min(0)
-        job = dict(row=int(origin[0]),col=int(origin[1]),size=len(coords))
+        job = dict(gap_id=len(log),row=int(origin[0]),col=int(origin[1]),size=len(coords))
         log.append(job)
+        if locked is not None and locked[tuple(coords.T)].any():
+            job["status"] = "protected"
+            continue
         result = predict(xyz,good,coords)
         if result is None:
             job["status"] = "size or support"
@@ -175,13 +213,54 @@ def repair(xyz,good,defer=0):
             out[tuple(coords.T)] = est
     return out,log
 
-def export(source,dest,defer=0):
+def fingerprint(xyz,locked,scale):
+    h = hashlib.sha256()
+    h.update(json.dumps([xyz.shape,scale],allow_nan=False).encode())
+    h.update(xyz.astype("<f4",copy=False).tobytes())
+    if locked is not None:
+        h.update(locked.tobytes())
+    return h.hexdigest()
+
+def select_review(review,keep,xyz,good,meta,locked,out,log):
+    """Replay selected geometry only if it matches the previously exported copy."""
+    if not keep or any(type(i)!=int for i in keep) or len(set(keep))!=len(keep):
+        raise ValueError("Supply distinct integer gap IDs")
+    folder = Path(review)
+    report = json.loads((folder/"review.json").read_text(encoding="utf8"))
+    previous = json.loads((folder/"proposals.json").read_text(encoding="utf8"))
+    expected = fingerprint(xyz,locked,meta.get("scale"))
+    if (report.get("source")!=expected or report.get("mode")!="preview" or
+        len(previous)!=len(log)):
+        raise ValueError("Review and source do not match")
+    seen,valid,info,prior = read_surface(folder/"surface.tifxyz")
+    if (fingerprint(seen,prior,info.get("scale"))!=report.get("candidate") or
+        seen.shape!=xyz.shape or not np.array_equal(seen[good],xyz[good])):
+        raise ValueError("Preview geometry changed")
+    selected = set(keep)
+    if not selected.issubset(range(len(log))):
+        raise ValueError("Unknown gap ID")
+    for i,coords in enumerate(holes(good)):
+        target = tuple(coords.T)
+        if i in selected:
+            if (previous[i]!=log[i] or log[i]["status"]!="proposed" or
+                not valid[target].all() or not np.array_equal(seen[target],out[target])):
+                raise ValueError("Selected gap was withheld or changed")
+        elif log[i]["status"]=="proposed":
+            out[target] = -1
+            log[i]["status"] = "unselected"
+
+def export(source,dest,defer=0,*,review=None,keep=None):
     source,dest = Path(source).resolve(),Path(dest).resolve()
     if dest.is_relative_to(source) or dest.exists():
         raise ValueError("Use a new directory outside the source")
-    xyz,good,meta = read_grid(source)
-    out,log = repair(xyz,good,defer)
+    if (review is None)!=(keep is None) or (review is not None and defer!=0):
+        raise ValueError("Use --review and --keep together, separately from --defer")
+    xyz,good,meta,locked = read_surface(source)
+    out,log = repair(xyz,good,defer,locked)
+    if review is not None:
+        select_review(review,keep,xyz,good,meta,locked,out,log)
     valid = out[...,0] >= 0
+    meta.pop("area",None)
     meta = dict(meta,uuid="proposal-"+uuid4().hex,
                 bbox=[out[valid].min(0).tolist(),out[valid].max(0).tolist()])
     dest.mkdir()
@@ -189,12 +268,19 @@ def export(source,dest,defer=0):
     mesh.mkdir()
     for i,axis in enumerate("xyz"):
         Image.fromarray(out[...,i]).save(mesh/(axis+".tif"),compression="raw")
+    if locked is not None:
+        Image.fromarray((~locked).astype(np.uint8)*255).save(mesh/"mask.tif",compression="raw")
     (mesh/"meta.json").write_text(json.dumps(meta,indent=2)+"\n",encoding="utf8")
-    restored,_,_ = read_grid(mesh)
-    if not np.array_equal(restored,out) or not np.array_equal(restored[good],xyz[good]):
+    restored,observed,_,check = read_surface(mesh)
+    if (not np.array_equal(restored,out) or not np.array_equal(restored[good],xyz[good]) or
+        not np.array_equal(observed,valid) or not np.array_equal(check,locked)):
         raise RuntimeError("Round-trip verification failed")
     Image.fromarray((valid & ~good).astype(np.uint8)*255).save(dest/"proposed.tif")
     (dest/"proposals.json").write_text(json.dumps(log,indent=2)+"\n",encoding="utf8")
+    record = dict(mode="preview" if review is None else "selection",keep=keep,
+                  source=fingerprint(xyz,locked,meta.get("scale")),
+                  candidate=fingerprint(out,locked,meta.get("scale")))
+    (dest/"review.json").write_text(json.dumps(record,indent=2)+"\n",encoding="utf8")
     return len(log),sum(r["status"]=="proposed" for r in log),int((valid & ~good).sum())
 
 if __name__ == "__main__":
@@ -203,5 +289,8 @@ if __name__ == "__main__":
     parser.add_argument("destination",type=Path)
     parser.add_argument("--defer",type=int,default=0,
                         help="Leave this percentage of proposals blank for review, largest spread first")
+    parser.add_argument("--review",type=Path,help="Previously exported preview folder")
+    parser.add_argument("--keep",type=int,nargs="+",help="Only retain these reviewed gap_id values")
     args = parser.parse_args()
-    print("Gaps, proposals, proposed coordinates:",export(args.source,args.destination,args.defer))
+    print("Gaps, proposals, proposed coordinates:",export(args.source,args.destination,args.defer,
+          review=args.review,keep=args.keep))
