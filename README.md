@@ -6,6 +6,8 @@ When a traced sheet has a small blank patch, the direction along a fold can be s
 
 The most useful change is small enough to miss. On five held-out meshes, following local curvature reduced mean coordinate error by **4.58%** compared with the same third-order solver without directionality. It lost on one mesh. The output is a starting point for checking a surface against CT. No letters were recovered in this experiment.
 
+**Which gaps should a reviewer check first?** Use `--defer 20` to leave roughly one in five candidate gaps blank. On four additional meshes, this flagged 10 of the 26 largest errors per the within-mesh cutoff, compared with 7 by area. The separate CT comparison was mixed. The isotropic control matched recorded intensity profiles slightly better on average. [Inspect the four scan views, results and failure cases](CT.md).
+
 ![Mean coordinate error by surface and per-node errors in representative gaps](comparison.svg)
 
 ## Try it
@@ -19,7 +21,7 @@ python -m unittest -v
 python pliegue.py inputs/test_500b trial
 ```
 
-`data.py` retrieves only the eight listed coordinate grids and their metadata from the public Vesuvius Challenge bucket. The 32 files total about 8.8 MB. The script checks them against the included digest manifest. All further calculations are offline. For a local grid, skip the download and replace `inputs/test_500b` with the source directory. The real-data test requires the eight inputs.
+By default, `data.py` retrieves eight coordinate grids and their metadata from the public Vesuvius Challenge bucket. The 32 files total about 8.8 MB. The script checks them against the included digest manifest. The main experiment then runs offline. For a local grid, skip the download and replace `inputs/test_500b` with the source directory. The real-data test requires the eight inputs. [Optional follow-up tests](CT.md) use additional public data.
 
 The destination must be new and outside the input. On the example, 58 of 65 enclosed holes get proposals covering 658 nodes. The example produces three outputs.
 
@@ -28,6 +30,8 @@ The destination must be new and outside the input. On the example, 58 of 65 encl
 | `trial/surface.tifxyz/` | A separate coordinate triplet with updated bounds and a fresh identifier. Known XYZ values are checked after a disk round trip. |
 | `trial/proposed.tif` | White marks proposed nodes. Use this to exclude interpolated values from reference labels. |
 | `trial/proposals.json` | Zero-based top-left bounding box coordinates, number of nodes, decision and, where available, local tensor and support count. |
+
+For a second copy with a review queue, run `python pliegue.py inputs/test_500b checked --defer 20`. This holds back 12 of the 58 candidates, leaving 46 proposals covering 470 nodes. Sort the JSON by ascending `review_rank`. Rank 1 has the largest disagreement with a harmonic fill. A `deferred` gap stays empty in the exported surface and black in the proposal mask. The default deferral is zero.
 
 Use single-frame Float32 x.tif, y.tif and z.tif with matching dimensions, finite nonnegative coordinates, a missing value of (-1,-1,-1) and standard seg metadata in meta.json. The reader is limited to four million nodes per plane. The export contains geometry and metadata only. It does not transfer labels, textures or sidecars. Keep it separate from production data.
 
@@ -75,6 +79,6 @@ Normal error is the absolute projection of the residual onto the recorded surfac
 
 The original software and accompanying documentation use the [MIT license](LICENSE). Input data and derived measurement artifacts are separate.
 
-Data from G. Angelotti et al., [Vesuvius Challenge – CT Scans of Herculaneum Papyri](https://scrollprize.org/data), Vesuvius Challenge. Source grids are identified by their object paths in [data.py](data.py) and hashes in [inputs.lock.json](inputs.lock.json). The [public data license](https://creativecommons.org/licenses/by-nc/4.0/) applies to the original data. The included chart and measurement tables report derived geometry errors and are shared under CC BY-NC 4.0. No original TIFF planes or reconstructed meshes are included.
+Data from G. Angelotti et al., [Vesuvius Challenge – CT Scans of Herculaneum Papyri](https://scrollprize.org/data), Vesuvius Challenge. Source grids are identified by their object paths in [data.py](data.py) and hashes in [inputs.lock.json](inputs.lock.json) and [extra.lock.json](extra.lock.json). The [public data license](https://creativecommons.org/licenses/by-nc/4.0/) applies to the original data. Both charts and all derived measurement tables are shared under CC BY-NC 4.0. No original TIFF planes, CT blocks or reconstructed meshes are included.
 
 OpenAI Codex designed and implemented the method, ran the comparisons and prepared this documentation. All comparisons were written by the same assistant. The program itself uses deterministic numerical calculations. The work is independent of Scroll Prize and its maintainers.

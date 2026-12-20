@@ -3,7 +3,7 @@ import csv
 import sys
 import numpy as np
 from scipy import ndimage as ndi
-from data import ROOT, SOURCES
+from data import ROOT, SOURCES, EXTRA
 from pliegue import read_grid,holes,predict,operator,KERNELS,evaluate,veto
 
 def patterns():
@@ -58,7 +58,7 @@ def sample(name):
 
 def run(split):
     results = []
-    for name in SOURCES:
+    for name in SOURCES | EXTRA:
         if not name.startswith(split+'_'):
             continue
         rows = list(sample(name))
@@ -74,5 +74,5 @@ def run(split):
         out.writerows(results)
 
 if __name__ == "__main__":
-    assert sys.argv[1] in ("dev","test")
+    assert sys.argv[1] in ("dev","test","extra")
     run(sys.argv[1])

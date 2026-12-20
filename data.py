@@ -17,6 +17,12 @@ SOURCES = {
     "test_500b": "PHerc0500P2/segments/20250716055231-z_dbg_gen_00473_inp_hr/mesh/20250716055231-on-20250526151718-2.215um-t2.tifxyz",
 }
 PARTS = ("meta.json", "x.tif", "y.tif", "z.tif")
+EXTRA = {
+    "extra_009": "PHerc0009B/segments/20250919123506-auto_grown_20250919053506178_inp_hr/mesh/20250919123506-on-20250521125136-8.64um.tifxyz",
+    "extra_139": "PHerc0139/segments/20260108000000-w041_2026010816/mesh/20260108000000-on-20250728140407-9.362um-t2.tifxyz",
+    "extra_841": "PHerc0841/segments/20260220213127-w00/mesh/20260220213127-on-20250821151531-9.366um.tifxyz",
+    "extra_500": "PHerc0500P2/segments/20250611171318-z_dbg_gen_00440_inp_hr/mesh/20250611171318-on-20250526151718-2.215um-t2.tifxyz",
+}
 
 def get(pair):
     name, part = pair
@@ -26,7 +32,7 @@ def get(pair):
     folder.mkdir(exist_ok=True, parents=True)
     path = folder / part
     if not path.exists():
-        url = BASE + SOURCES[name] + "/" + part
+        url = BASE + (SOURCES | EXTRA)[name] + "/" + part
         with urlopen(url, timeout=20) as r:
             if r.geturl() != url:
                 raise ValueError("Unexpected redirect")
@@ -39,11 +45,16 @@ def get(pair):
     return name, part, len(data), hashlib.sha256(data).hexdigest()
 
 if __name__ == "__main__":
+    import argparse
     import json
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--extra",action="store_true",help="Download the four additional review meshes only")
+    extra = parser.parse_args().extra
+    source = EXTRA if extra else SOURCES
     with ThreadPoolExecutor(3) as pool:
-        entries = list(pool.map(get, [(k, f) for k in SOURCES for f in PARTS]))
+        entries = list(pool.map(get, [(k, f) for k in source for f in PARTS]))
     print(len(entries), "files,", sum(x[2] for x in entries), "bytes")
-    lock = ROOT / "inputs.lock.json"
+    lock = ROOT / ("extra.lock.json" if extra else "inputs.lock.json")
     if lock.exists() and json.loads(lock.read_text()) != list(map(list,entries)):
         raise SystemExit("Public data changed. Check the input manifest.")
     if not lock.exists():

@@ -15,3 +15,15 @@
 !test_control.csv
 !dev.csv
 !dev_control.csv
+!CT.md
+!ct_check.py
+!ct_figure.py
+!ct.lock.json
+!ct.csv
+!sections.svg
+!review_test.py
+!dev_review.csv
+!test_review.csv
+!extra.csv
+!extra_review.csv
+!extra.lock.json

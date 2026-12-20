@@ -131,10 +131,24 @@ def veto(xyz,good,coords,estimate):
             return "orientation"
     return ""
 
-def repair(xyz,good):
+def spread(xyz,coords,proposal):
+    """RMS displacement from a harmonic extension of the same rim, in voxels."""
+    origin = coords.min(0)
+    linear = evaluate(xyz,operator(coords-origin,LAP),origin[None])[0]
+    return float(np.sqrt(np.mean(np.sum((proposal-linear)**2,axis=1))))
+
+def rank(jobs):
+    """Largest disagreement first, breaking ties in original component order."""
+    return sorted((i for i,j in enumerate(jobs) if j['status']=='proposed'),
+                  key=lambda i:-jobs[i]['spread'])
+
+def repair(xyz,good,defer=0):
     """Generate proposals from the original observation mask only."""
+    if not isinstance(defer,int) or not 0<=defer<=100:
+        raise ValueError("Use an integer percentage from 0 to 100")
     out = xyz.copy()
     log = []
+    accepted = {}
     for coords in holes(good):
         origin = coords.min(0)
         job = dict(row=int(origin[0]),col=int(origin[1]),size=len(coords))
@@ -148,15 +162,25 @@ def repair(xyz,good):
         reason = veto(xyz,good,coords,est)
         job.update(status=reason or "proposed",patches=count,tensor=tensor.tolist())
         if not reason:
+            job["spread"] = spread(xyz,coords,est)
+            accepted[len(log)-1] = coords,est
+    priority = rank(log)
+    reserve = (defer*len(priority)+99)//100
+    for n,i in enumerate(priority,1):
+        log[i]["review_rank"] = n
+        if n<=reserve:
+            log[i]["status"] = "deferred"
+        else:
+            coords,est = accepted[i]
             out[tuple(coords.T)] = est
     return out,log
 
-def export(source,dest):
+def export(source,dest,defer=0):
     source,dest = Path(source).resolve(),Path(dest).resolve()
     if dest.is_relative_to(source) or dest.exists():
         raise ValueError("Use a new directory outside the source")
     xyz,good,meta = read_grid(source)
-    out,log = repair(xyz,good)
+    out,log = repair(xyz,good,defer)
     valid = out[...,0] >= 0
     meta = dict(meta,uuid="proposal-"+uuid4().hex,
                 bbox=[out[valid].min(0).tolist(),out[valid].max(0).tolist()])
@@ -177,5 +201,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Propose small gap fills in a new tifxyz copy.")
     parser.add_argument("source",type=Path)
     parser.add_argument("destination",type=Path)
+    parser.add_argument("--defer",type=int,default=0,
+                        help="Leave this percentage of proposals blank for review, largest spread first")
     args = parser.parse_args()
-    print("Gaps, proposals, proposed coordinates:",export(args.source,args.destination))
+    print("Gaps, proposals, proposed coordinates:",export(args.source,args.destination,args.defer))

@@ -64,6 +64,34 @@ class Tests(unittest.TestCase):
             return repair(grid,grid[...,0]>=0)[0]
         np.testing.assert_allclose(result(np.rot90(g)),np.rot90(result(g)),atol=2e-5)
 
+    def test_defer_before_writing(self):
+        g = plane()
+        g[8:11,9:12] = -1
+        g[20:23,19:22] = -1
+        valid = g[...,0]>=0
+        default,logs = repair(g,valid)
+        audited,jobs = repair(g,valid,20)
+        self.assertEqual(sorted(j["review_rank"] for j in jobs),[1,2])
+        self.assertEqual(sum(j["status"]=="deferred" for j in jobs),1)
+        for c,job,old in zip(holes(valid),jobs,logs):
+            self.assertEqual(job["spread"],old["spread"])
+            target = g if job["review_rank"]==1 else default
+            np.testing.assert_array_equal(audited[tuple(c.T)],target[tuple(c.T)])
+        np.testing.assert_array_equal(g,repair(g,valid,100)[0])
+        for val in (-1,101,3.5):
+            with self.assertRaises(ValueError):
+                repair(g,valid,val)
+
+    def test_volume_coordinates_and_interpolation(self):
+        from ct_check import select_chunk,sample
+        p = np.array([[600,1100,1660]],float)
+        self.assertEqual(select_chunk("test_500b",p,9),(3,2,1))
+        self.assertIsNone(select_chunk("test_500b",p,25))
+        field = np.fromfunction(lambda z,y,x: 50*z+5*y+x,(3,3,3)).astype(np.uint8)
+        self.assertEqual(sample(field,np.array([[1,.5,.5]]))[0],53.)
+        with self.assertRaises(ValueError):
+            sample(field,np.array([[-1,0,0]]))
+
     @unittest.skipUnless((ROOT/"inputs"/"test_500b").exists(),"Run data.py first")
     def test_real_mesh_round_trips(self):
         total = [0,0,0]
