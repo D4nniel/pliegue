@@ -4,6 +4,10 @@
 
 Pliegue works on traces of the Herculaneum scrolls in tifxyz format. This page is about filling their holes. A second program [finds the windings next to a trace](NEIGHBOURS.md), up to three on each side. Both follow the whole stack of papyrus layers in the published surface prediction instead of a single sheet.
 
+![Two pieces of Scroll 1 with Greek writing. The public traces and the windings found and filled by the programs show the same letters.](same_text.jpg)
+
+Both at work in Scroll 1. Left are two public traces, right the same windings as the programs found them from their neighbours and filled them (cream), without knowing these traces. The published ink prediction shows the same Greek text on both sides. [NEIGHBOURS.md](NEIGHBOURS.md) has the numbers and the windings found in five other scrolls.
+
 ## Filling holes
 
 Automatic traces have holes where the tracer lost the sheet. Pliegue fills them in the grid without jumping to the next sheet. Around each hole it reads the published surface prediction, measures how the whole stack of papyrus layers bends from one side to the other, and lays the missing nodes along that bend. Where one sheet is cracked or touches its neighbour, the layers above and below still show the way.
@@ -100,7 +104,7 @@ Real holes are harder than test gaps, because the tracer stopped there for a rea
 - It leaves a hole open if the trace around it does not follow the predicted sheets, or if more than 1% of the edges or cells of the fill would be torn or folded. The reason is in `proposals.json`.
 - Where the papyrus is crumpled the prediction breaks up, and the fill can drift off a sheet that is still visible.
 - The references are published automatic traces. Some cut straight across places where the scan shows the sheet going elsewhere.
-- Nothing here has been tested for its effect on ink detection.
+- Its effect on reading was checked on two windings of Scroll 1 only, with the published ink prediction.
 
 ## More
 

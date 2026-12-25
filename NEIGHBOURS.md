@@ -1,16 +1,16 @@
 # The windings next to a trace
 
-[neighbours.py](neighbours.py) takes one traced winding of a scroll and finds up to three more on each side of it. [join.py](join.py) then joins what two traces find of the same winding. In blind tests on two scrolls, 93.6% and 95.2% of the nodes it was sure of lay on the right sheet when it looked one winding away. Joined windings reached 98.5%.
+[neighbours.py](neighbours.py) takes one traced winding of a scroll and finds up to three more on each side of it. [join.py](join.py) then joins what two traces find of the same winding, and [pliegue.py](README.md) fills the holes that remain. In blind tests on two scrolls, 93.6% and 95.2% of the nodes it was sure of lay on the right sheet when it looked one winding away. Joined windings reached 98.5%.
 
 It reads the published surface prediction, follows all the sheets around the trace together, and says at every node how sure it is. It needs no GPU, no training and no normal grids. The windings beside a trace take half a minute to four minutes on one core of a laptop, plus the download of 150 to 770 MB of prediction.
 
-![The scan drawn on a public trace and on the same winding as the program found it. Both show the same fibres and the same marks.](same_winding.jpg)
+![Two pieces of Scroll 1 with Greek writing. The public traces and the windings found by the programs show the same letters.](same_text.jpg)
 
-Left, the public trace w060 of PHerc1447. Right, the same winding as the program found it from the traces w058 and w062, two sheets further in and two further out. It had not been given w060. It is sure of 48% of the grid, and 95% of that lies within 8 voxels of the public trace, half the distance between two sheets.
+Two windings of Scroll 1 (PHercParis4) at the end where their writing is clearest, in the published ink prediction. Left are the public traces 5753_-1 and 5753_-2, here called w006 and w005. Right are the same windings as the programs found them without knowing these traces, from w004 and w007, which lie on either side of the two. The cream parts are holes that pliegue.py filled. Where both have papyrus, 97% and 98% of the ink on the public traces is on the right too, and the right side covers 96% and 88% of the two pieces. Each view is 29 mm wide.
 
 ## Windings to download
 
-[This release](https://github.com/D4nniel/pliegue/releases/tag/v3.0) has the windings beside nine public traces. PHerc0211, PHerc0306B and PHerc0343 had one public trace each until now.
+[This release](https://github.com/D4nniel/pliegue/releases/tag/v3.0) has the windings beside nine public traces. PHerc0211, PHerc0306B and PHerc0343 had one public trace each until now. `filled-windings.zip` has the same windings with their closed holes filled, which adds 3% to the nodes.
 
 | Scroll | Public traces | Their area | New area |
 | --- | ---: | ---: | ---: |
@@ -27,6 +27,10 @@ New area is what the program was sure of and no public trace of 25 December 2026
 
 The only public trace of PHerc0306B and the six windings found beside it, 11 mm wide. The fibres of the papyrus run through where the program is sure. In the doubtful parts, orange and shaded, the surface often cuts across several sheets. They are left out of the result.
 
+![The scan drawn on a public trace and on the same winding as the program found it. Both show the same fibres and the same marks.](same_winding.jpg)
+
+Left, the public trace w060 of PHerc1447. Right, the same winding as the program found it from the traces w058 and w062, two sheets further in and two further out. It had not been given w060. It is sure of 48% of the grid, and 95% of that lies within 8 voxels of the public trace, half the distance between two sheets.
+
 ## Blind tests
 
 Some scrolls have consecutive windings that were traced one by one. There the right answer is known. The program started from every third of them and had to find the three on each side.
@@ -42,14 +46,14 @@ Some scrolls have consecutive windings that were traced one by one. There the ri
 
 A node is right if no other traced winding is closer to it than the expected one. The last column is the simplest way to do it, taking the first, second or third predicted sheet beyond the trace on each normal by itself. It is scored at the same nodes.
 
-The two windings between a start and the next one were found twice. This is what join.py makes of them.
+The two windings between a start and the next one were found twice. This is what join.py makes of them, and what pliegue.py adds when it fills their holes.
 
-| | Windings | Nodes it is sure of | On the right winding |
-| --- | ---: | ---: | ---: |
-| **PHerc0139** | 18 | 51% | **98.0%** |
-| **PHercParis4** | 4 | 58% | **98.5%** |
+| | Windings | Joined | On the right winding | Filled in | On the right winding |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **PHerc0139** | 18 | 51% of the nodes | **98.0%** | 5% | **92.5%** |
+| **PHercParis4** | 4 | 58% of the nodes | **98.5%** | 4% | **95.8%** |
 
-Each of the 22 windings was between 95% and 99% right.
+Each of the 22 joined windings was between 95% and 99% right. The nodes filled in vary more. In 19 windings over 90% of them were right, in the worst 74%.
 
 **How blind it was.** For each scroll the method, the starts and the scoring were committed before the program had seen it, in [3c3e212](https://github.com/D4nniel/pliegue/commit/3c3e212) and [9b64dda](https://github.com/D4nniel/pliegue/commit/9b64dda) for PHerc0139 and in [b6a62f9](https://github.com/D4nniel/pliegue/commit/b6a62f9) for PHercParis4. 9b64dda changed the scoring, because some of the published traces of PHerc0139 repeat each other. By the first version the three numbers for this scroll would be 75%, 69% and 65%. The thresholds of join.py were set on PHerc0139, so for joined windings only PHercParis4 is a blind test. [windings.py](windings.py) has the details.
 
@@ -117,8 +121,8 @@ Two traces rarely lead to the same mistake. join.py lays all versions of a windi
 - A patch it is sure of with doubt all around may carry the number of the next winding. Joining removes most of these.
 - It reaches 80 voxels to each side, about 0.7 mm. That is three windings where the roll is tight and fewer where it is loose.
 - It was tested on scans at 9.4 and 8.6 µm with the m7 predictions, and on their level for 9.6 µm in PHercParis4. Its distances are in voxels.
-- It follows the prediction and never looks at the scan itself.
+- It follows the prediction and never looks at the scan itself. The model behind the prediction may have learned from traces of the test scrolls. Elsewhere it may do worse, and the windings with it.
 
 ## Reproduce the tests
 
-`python windings.py` prints the commands. They download the published traces and write these tables: [windings.csv](windings.csv) and [windings2.csv](windings2.csv) for the first and second test, [windings_counted.csv](windings_counted.csv) and [windings2_counted.csv](windings2_counted.csv) for counting sheets, [joined.csv](joined.csv) and [joined2.csv](joined2.csv) for the joined windings. [windings_view.py](windings_view.py) draws both figures and needs matplotlib.
+`python windings.py` prints the commands. They download the published traces and write these tables: [windings.csv](windings.csv) and [windings2.csv](windings2.csv) for the first and second test, [windings_counted.csv](windings_counted.csv) and [windings2_counted.csv](windings2_counted.csv) for counting sheets, [joined.csv](joined.csv) and [joined2.csv](joined2.csv) for the joined windings, [filled.csv](filled.csv) and [filled2.csv](filled2.csv) for the holes filled in them. [windings_view.py](windings_view.py) draws the figures and needs matplotlib. It also prints the shares of ink given above.

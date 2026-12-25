@@ -27,9 +27,11 @@ first test, only its option --own was added.
   python windings.py score TRACES FOUND                        One line of CSV per start, winding and margin.
   python windings.py table CSV [CSV ...]                       Totals.
   python windings.py between TRACES FOUND                      Join what two starts found between them, and score it.
+  python windings.py fill SCROLL TRACES FOUND FILLED CACHE     Fill the holes of these, and score what that adds.
 
 FOUND has one folder per start with out1.tifxyz, in1.tifxyz and so on. Copies made by another
 program can be scored under the same names. Without a margin.tif all their nodes count alike.
+FILLED gets one folder per winding, with joined.tifxyz by join.py and filled/ by pliegue.py.
 
 COUNTED is the simplest way to number the sheets, for comparison: the k-th predicted sheet
 beyond the trace on every normal by itself. It gets the margins of FOUND, so that both are
@@ -47,6 +49,7 @@ from PIL import Image
 import blind
 import join
 import neighbours
+import pliegue
 from pliegue import read_surface
 from volume import Volume
 
@@ -231,13 +234,11 @@ def score(traces,found):
                               (on&right).sum(),c.sum(),r.sum(),f"{(d[r]**2).sum():.1f}",(d[c]>4).sum()])
             sys.stdout.flush()
 
-def between(traces,found):
-    out = csv.writer(sys.stdout,lineterminator="\n")
-    out.writerow("winding,versions,votes,nodes,checked,right".split(","))
+def joints(traces,found):
+    """Every winding between two starts, the versions these give of it, and a function to score points on it."""
     names,doubles = windings(traces)
     starts = sorted(int(p.name[1:]) for p in Path(found).iterdir())
     loaded = {}
-    total = np.zeros((3,3))
     for pair in zip(starts[:-1],starts[1:]):
         a,b = map(number,pair)
         loaded = {j:loaded.get(j) or Reference(Path(traces)/names[j]) for j in range(a-SPAN,b+SPAN+1) if j in names}
@@ -247,20 +248,51 @@ def between(traces,found):
             # The nearer start goes first and gives the grid.
             versions = [f"w{j:03d}/{'out' if (n>s)==(loaded[s].outward>0) else 'in'}{abs(n-s)}" for s,j in
                         sorted(zip((a,b),pair),key=lambda p:abs(n-p[0]))]
-            good = (first:=join.read(Path(found)/f"{versions[0]}.tifxyz")[0])[1]
-            grid,votes = join.join([first,join.read(Path(found)/f"{versions[1]}.tifxyz")[0]])
-            at = grid[good].astype(float)
-            left,right = (compare(at,s,n,loaded,doubles) for s in (a,b))
-            checked = left[1]&right[1]
-            for v in range(3):
-                on = votes[good]==v
-                row = on.sum(),(on&checked).sum(),(on&checked&left[2]).sum()
-                total[v] += row
-                out.writerow([names[n]," ".join(versions),v,*row])
-            sys.stdout.flush()
+            def check(at):
+                left,right = (compare(at.astype(float),s,n,loaded,doubles) for s in (a,b))
+                return left[1]&right[1],left[1]&right[1]&left[2]
+            yield names[n],versions,check
+
+def between(traces,found):
+    out = csv.writer(sys.stdout,lineterminator="\n")
+    out.writerow("winding,versions,votes,nodes,checked,right".split(","))
+    total = np.zeros((3,3))
+    for name,versions,check in joints(traces,found):
+        both = [join.read(Path(found)/f"{v}.tifxyz")[0] for v in versions]
+        good = both[0][1]
+        grid,votes = join.join(both)
+        checked,right = check(grid[good])
+        for v in range(3):
+            on = votes[good]==v
+            row = on.sum(),(on&checked).sum(),(on&right).sum()
+            total[v] += row
+            out.writerow([name," ".join(versions),v,*row])
+        sys.stdout.flush()
     for name,chosen in (("no vote",[0]),("one vote",[1]),("two votes",[2]),("joined",[1,2])):
         n,c,r = total[chosen].sum(0)
         print(f"{name:10s}{n/total[:,0].sum():6.1%} of the nodes, {c:7.0f} checked, {r/c:6.1%} right",file=sys.stderr)
+
+def fill(scroll,traces,found,filled,cache):
+    volume = prediction(scroll,cache)
+    out = csv.writer(sys.stdout,lineterminator="\n")
+    out.writerow("winding,source,nodes,checked,right".split(","))
+    total = np.zeros((2,3))
+    for name,versions,check in joints(traces,found):
+        folder = Path(filled)/name
+        if not (folder/"filled").exists():
+            if not (folder/"joined.tifxyz").exists():
+                join.export(folder/"joined.tifxyz",[Path(found)/f"{v}.tifxyz" for v in versions])
+            pliegue.export(folder/"joined.tifxyz",folder/"filled",volume=volume)
+        grid,good,_,_ = read_surface(folder/"filled"/"surface.tifxyz")
+        new = np.asarray(Image.open(folder/"filled"/"proposed.tif"))>0
+        for i,on in enumerate((good&~new,good&new)):
+            checked,right = check(grid[on])
+            row = on.sum(),checked.sum(),right.sum()
+            total[i] += row
+            out.writerow([name,("joined","filled")[i],*row])
+        sys.stdout.flush()
+    for name,(n,c,r) in zip(("joined","filled","together"),(*total,total.sum(0))):
+        print(f"{name:10s}{n:8.0f} nodes, {c:7.0f} checked, {r/c:6.1%} right",file=sys.stderr)
 
 def table(files):
     rows = [r for f in files for r in csv.DictReader(open(f,encoding="utf8",newline=""))]
@@ -279,7 +311,7 @@ def table(files):
             line(f"{k} away, margin from {m}",[r for r in every if r["margin"]==m],every)
 
 if __name__ == "__main__":
-    tasks = dict(fetch=(fetch,2),find=(find,4),count=(count,5),score=(score,2),between=(between,2),table=(lambda *files:table(files),None))
+    tasks = dict(fetch=(fetch,2),find=(find,4),count=(count,5),score=(score,2),between=(between,2),fill=(fill,5),table=(lambda *files:table(files),None))
     task,count = tasks.get((sys.argv+[""])[1],(None,0))
     if not task or count not in (None,len(sys.argv)-2) or len(sys.argv)<3:
         raise SystemExit(__doc__)
