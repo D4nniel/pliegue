@@ -119,13 +119,14 @@ class Guided(unittest.TestCase):
         full,xyz,good = mesh()
         coords, = holes(good)
         before = xyz.copy()
-        points,kind,reason,rim = guided.fill(xyz,good,coords,self.scan)
+        points,kind,reason,scatter = guided.fill(xyz,good,coords,self.scan)
         np.testing.assert_array_equal(xyz,before)
         start = guided.seed(xyz.astype(float),~good,np.eye(2))[tuple(coords.T)]
         self.assertGreater(np.abs(self.across(start)).max(),4)
         self.assertLess(np.abs(self.across(points)).max(),.6)
         self.assertLess(np.linalg.norm(points-full[tuple(coords.T)],axis=1).max(),1.5)
-        self.assertEqual((reason,rim,set(kind)),("",1.,{1}))
+        self.assertEqual((reason,set(kind)),("",{1}))
+        self.assertLess(scatter,.3)
 
     def test_neighbouring_layers_bridge_a_hole_in_the_sheet(self):
         data = self.data.copy()
@@ -150,10 +151,21 @@ class Guided(unittest.TestCase):
         points = guided.fill(xyz,good,coords,self.scan)[0]
         self.assertLess(np.linalg.norm(points-full[tuple(coords.T)],axis=1).max(),2)
 
-    def test_withholds_a_trace_that_is_not_on_the_prediction(self):
-        _,xyz,good = mesh(offset=PITCH/2)
+    def test_keeps_the_distance_to_the_sheet(self):
+        for offset in (-3,3,PITCH/2):
+            with self.subTest(offset=offset):
+                full,xyz,good = mesh(offset=offset)
+                coords, = holes(good)
+                points,_,reason,_ = guided.fill(xyz,good,coords,self.scan)
+                self.assertEqual(reason,"")
+                self.assertLess(np.abs(self.across(points)-offset).max(),1)
+
+    def test_withholds_what_the_prediction_cannot_guide(self):
+        _,xyz,good = mesh()
         coords, = holes(good)
-        self.assertEqual(guided.fill(xyz,good,coords,self.scan)[2:],("rim off prediction",0.))
+        # A trace that cuts through the layers instead of following one of them.
+        crossing = np.where(good[...,None],xyz+np.arange(19)[:,None]*[0,0,4.],-1)
+        self.assertEqual(guided.fill(crossing,good,coords,self.scan)[2],"trace off the prediction")
         self.assertEqual(guided.fill(xyz+5000,good,coords,self.scan)[2:],("outside the volume",None))
         narrow = np.s_[8:12,5:14]
         good = good[narrow].copy()

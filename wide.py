@@ -1,9 +1,9 @@
 """Compare fills of wide test gaps with the traces they were cut from.
 
 Development: the four PHerc0814 traces and punched copies published with VC3D pull request
-2790, 80 gaps of 441 nodes. Blind test: 27 gaps in five other scrolls, see blind.py.
+2790, 80 gaps, and the first pick of blind.py, 27 gaps. Blind test: its second pick, 21 gaps.
 
-  python wide.py inputs WORK punched-inputs.zip          prepare both sets
+  python wide.py inputs WORK punched-inputs.zip          prepare every case
   python wide.py fill WORK CACHE [CASE ...]              fill every test gap with guided.py
   python wide.py score WORK CASE METHOD INPUT FILLED     measure the output of another program
   python wide.py table                                   print the totals of wide.csv
@@ -11,7 +11,6 @@ Development: the four PHerc0814 traces and punched copies published with VC3D pu
 from pathlib import Path
 import csv
 import hashlib
-import json
 import sys
 import zipfile
 import numpy as np
@@ -50,13 +49,14 @@ def inputs(work,archive):
             kept = (punched>=0).all(-1)
             if not np.array_equal(punched[kept],xyz[kept]):
                 raise SystemExit(f"{case}: the public trace has changed")
-    blind.make(plan(),work)
+    blind.make(picked(),work)
 
-def plan():
-    return json.loads((ROOT/"blind.json").read_text(encoding="utf8"))
+def picked():
+    plan = blind.plan()
+    return plan["first"]|plan["second"]
 
 def prediction(case):
-    name = blind.PREDICTION.format("PHerc0814","20250804134230") if case in TRACES else plan()[case]["prediction"]
+    name = blind.PREDICTION.format("PHerc0814","20250804134230") if case in TRACES else picked()[case]["prediction"]
     return blind.BUCKET.replace("s3.","s3.us-east-1.")+name
 
 def gaps(truth,punched):
@@ -130,7 +130,9 @@ def score(work,case,method,source,filled):
 def table():
     with RESULTS.open(encoding="utf8",newline="") as f:
         rows = list(csv.DictReader(f))
-    groups = [(c,[c]) for c in TRACES]+[(c,[c]) for c in plan()]+[("development",list(TRACES)),("blind test",list(plan()))]
+    plan = blind.plan()
+    sets = {"PHerc0814":list(TRACES),"first pick":list(plan["first"]),"blind test":list(plan["second"])}
+    groups = [(c,[c]) for cases in sets.values() for c in cases]+list(sets.items())
     print("| Gaps | Method | Number | Across the sheet, rms | Over 4 voxels | Position, rms | Median gap |")
     print("| --- | --- | ---: | ---: | ---: | ---: | ---: |")
     for title,cases in groups:
@@ -151,7 +153,7 @@ if __name__ == "__main__":
         case ["inputs",work,archive]:
             inputs(work,archive)
         case ["fill",work,cache,*cases]:
-            fill(work,cache,cases or [*TRACES,*plan()])
+            fill(work,cache,cases or [*TRACES,*picked()])
         case ["score",work,name,method,source,filled]:
             score(work,name,method,source,filled)
         case ["table"]:

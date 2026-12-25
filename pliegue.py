@@ -196,11 +196,11 @@ def interpolate(xyz,good,coords,job):
 def follow_layers(xyz,good,coords,job,volume):
     """Fill one gap along the layers of a surface prediction. Returns None if it is withheld."""
     from guided import fill
-    est,kind,reason,rim = fill(xyz,good,coords,volume)
+    est,kind,reason,scatter = fill(xyz,good,coords,volume)
     est = est.astype(np.float32)
     if not reason and not (np.isfinite(est).all() and np.all(est>=0)):
         reason = "invalid"
-    job.update(status=reason or "proposed",rim_on_prediction=rim)
+    job.update(status=reason or "proposed",scatter=scatter)
     if reason:
         return None
     # Nodes on a sheet and parallel to it, doubtful nodes, nodes with no sheet nearby.

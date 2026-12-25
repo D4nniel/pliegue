@@ -1,205 +1,405 @@
 {
- "PHerc0139": {
-  "surface": "PHerc0139/segments/20260215000000-w024_2026021572/mesh/20260215000000-on-20250728140407-9.362um.tifxyz",
-  "among": 38,
-  "window": [
-   94,
-   179,
-   120
-  ],
-  "centres": [
-   [
-    46,
-    56
+ "first": {
+  "PHerc0139": {
+   "surface": "PHerc0139/segments/20260215000000-w024_2026021572/mesh/20260215000000-on-20250728140407-9.362um.tifxyz",
+   "among": 38,
+   "corner": [
+    94,
+    179
    ],
-   [
-    83,
-    75
+   "size": [
+    120,
+    120
    ],
-   [
-    19,
-    20
+   "centres": [
+    [
+     46,
+     56
+    ],
+    [
+     83,
+     75
+    ],
+    [
+     19,
+     20
+    ],
+    [
+     78,
+     39
+    ],
+    [
+     17,
+     70
+    ],
+    [
+     52,
+     90
+    ]
    ],
-   [
-    78,
-    39
-   ],
-   [
-    17,
-    70
-   ],
-   [
-    52,
-    90
-   ]
-  ],
-  "sha256": {
-   "x.tif": "cf7d87d0e0eed753743fe7c500821c482bc8216c6ff2676270dd40b609c1cc6d",
-   "y.tif": "31a5ea67f1b960e699f9b0af30b008aede5ebcfa9cff4aefcd56eaa238c48197",
-   "z.tif": "1eeb247d5e08e15651b560281415aa96aa4d123a018b66b1ab0f3a798a1d2f08",
-   "meta.json": "7a04f5a998cedbbb497c9e8a51ed5855040831ed3ae4a2407435d997aef0fea6"
+   "radius": 11.8,
+   "vc3d": 0,
+   "sha256": {
+    "x.tif": "cf7d87d0e0eed753743fe7c500821c482bc8216c6ff2676270dd40b609c1cc6d",
+    "y.tif": "31a5ea67f1b960e699f9b0af30b008aede5ebcfa9cff4aefcd56eaa238c48197",
+    "z.tif": "1eeb247d5e08e15651b560281415aa96aa4d123a018b66b1ab0f3a798a1d2f08",
+    "meta.json": "7a04f5a998cedbbb497c9e8a51ed5855040831ed3ae4a2407435d997aef0fea6"
+   },
+   "prediction": "PHerc0139/representations/predictions/surfaces/20250728140407-surface-20260413222639-surface-m7-L0-th0.2.zarr"
   },
-  "prediction": "PHerc0139/representations/predictions/surfaces/20250728140407-surface-20260413222639-surface-m7-L0-th0.2.zarr",
-  "vc3d": 6
- },
- "PHerc0500P2": {
-  "surface": "PHerc0500P2/segments/20250825181934-3/mesh/20250825181934-on-20250820143440-9.362um.tifxyz",
-  "among": 33,
-  "window": [
-   100,
-   30,
-   120
-  ],
-  "centres": [
-   [
-    50,
-    31
-   ],
-   [
-    70,
-    68
-   ],
-   [
-    17,
-    62
-   ],
-   [
-    98,
-    50
-   ],
-   [
+  "PHerc0500P2": {
+   "surface": "PHerc0500P2/segments/20250825181934-3/mesh/20250825181934-on-20250820143440-9.362um.tifxyz",
+   "among": 33,
+   "corner": [
     100,
-    83
+    30
    ],
-   [
-    89,
-    17
-   ]
-  ],
-  "sha256": {
-   "x.tif": "85d73afc8ae226112dc5f91efca2d91f02ea510c8b0cae771c5256ee8b56ca9c",
-   "y.tif": "bb815fdc51566ea746fdcba12cda6f3db9c3548375dd123798bcf153110a8ab9",
-   "z.tif": "30a69e7f644cc26125b9f5bff919a9fd6acf599a9f1ae398dcfbde407e5c01e2",
-   "meta.json": "f3406b0b1ecb7644c626f9f6bc04904585e4df23f7936059507b2a3b8e23002c"
+   "size": [
+    120,
+    120
+   ],
+   "centres": [
+    [
+     50,
+     31
+    ],
+    [
+     70,
+     68
+    ],
+    [
+     17,
+     62
+    ],
+    [
+     98,
+     50
+    ],
+    [
+     100,
+     83
+    ],
+    [
+     89,
+     17
+    ]
+   ],
+   "radius": 11.8,
+   "vc3d": 6,
+   "sha256": {
+    "x.tif": "85d73afc8ae226112dc5f91efca2d91f02ea510c8b0cae771c5256ee8b56ca9c",
+    "y.tif": "bb815fdc51566ea746fdcba12cda6f3db9c3548375dd123798bcf153110a8ab9",
+    "z.tif": "30a69e7f644cc26125b9f5bff919a9fd6acf599a9f1ae398dcfbde407e5c01e2",
+    "meta.json": "f3406b0b1ecb7644c626f9f6bc04904585e4df23f7936059507b2a3b8e23002c"
+   },
+   "prediction": "PHerc0500P2/representations/predictions/surfaces/20250820143440-surface-20260413222639-surface-m7-L0-th0.2.zarr"
   },
-  "prediction": "PHerc0500P2/representations/predictions/surfaces/20250820143440-surface-20260413222639-surface-m7-L0-th0.2.zarr",
-  "vc3d": 6
- },
- "PHerc0800": {
-  "surface": "PHerc0800/segments/20251028222030-auto_grown_20251028222030940/mesh/20251028222030-on-20250521135224-8.64um.tifxyz",
-  "among": 5,
-  "window": [
-   3,
-   5,
-   120
-  ],
-  "centres": [
-   [
-    75,
-    72
+  "PHerc0800": {
+   "surface": "PHerc0800/segments/20251028222030-auto_grown_20251028222030940/mesh/20251028222030-on-20250521135224-8.64um.tifxyz",
+   "among": 5,
+   "corner": [
+    3,
+    5
    ],
-   [
+   "size": [
+    120,
+    120
+   ],
+   "centres": [
+    [
+     75,
+     72
+    ],
+    [
+     43,
+     67
+    ],
+    [
+     64,
+     39
+    ]
+   ],
+   "radius": 11.8,
+   "vc3d": 0,
+   "sha256": {
+    "x.tif": "4d76b0c52c98dfc85c0a242af02ec9e6b923c462f99158771fb3ffd6778d2209",
+    "y.tif": "bf68dadf590e676266493e544ae1e5336310a0b8be6a63be3ff233e4a03e2c0c",
+    "z.tif": "11dd2d78632ba5fabf23d3d917904e4e3af5f740a1079ce63d659c49c12e896d",
+    "meta.json": "f7c101ec939bc37cc888e3c4990e85cac4fbfebeba51b2c18b0ded523b1138ef"
+   },
+   "prediction": "PHerc0800/representations/predictions/surfaces/20250521135224-surface-20260413222639-surface-m7-L0-th0.2.zarr"
+  },
+  "PHerc0841": {
+   "surface": "PHerc0841/segments/20260221022814-auto_grown_20260220174252405/mesh/20260221022814-on-20250821151531-9.366um.tifxyz",
+   "among": 3,
+   "corner": [
     43,
-    67
+    95
    ],
-   [
-    64,
-    39
-   ]
-  ],
-  "sha256": {
-   "x.tif": "4d76b0c52c98dfc85c0a242af02ec9e6b923c462f99158771fb3ffd6778d2209",
-   "y.tif": "bf68dadf590e676266493e544ae1e5336310a0b8be6a63be3ff233e4a03e2c0c",
-   "z.tif": "11dd2d78632ba5fabf23d3d917904e4e3af5f740a1079ce63d659c49c12e896d",
-   "meta.json": "f7c101ec939bc37cc888e3c4990e85cac4fbfebeba51b2c18b0ded523b1138ef"
+   "size": [
+    120,
+    120
+   ],
+   "centres": [
+    [
+     80,
+     18
+    ],
+    [
+     50,
+     92
+    ],
+    [
+     82,
+     72
+    ],
+    [
+     32,
+     56
+    ],
+    [
+     17,
+     23
+    ],
+    [
+     18,
+     93
+    ]
+   ],
+   "radius": 11.8,
+   "vc3d": 0,
+   "sha256": {
+    "x.tif": "912895f58e1572f2b3ee43704e71f1b2e055af7b70f2d904168182a7e7b68e97",
+    "y.tif": "49db4ef0e1fd68b107f12b940840afddbeb367fde1bffdbce99488fd84d86df0",
+    "z.tif": "5fcf84a80ba590b3ab218da5aeb7780e4da8763cf45f4c9f7dee73bbfc6a1cb2",
+    "meta.json": "b597fd8d7b08acc38c8ef1bb78d8596fa4b2797610e0923b499932d23d6c8bc0"
+   },
+   "prediction": "PHerc0841/representations/predictions/surfaces/20250821151531-surface-20260413222639-surface-m7-L0-th0.2.zarr"
   },
-  "prediction": "PHerc0800/representations/predictions/surfaces/20250521135224-surface-20260413222639-surface-m7-L0-th0.2.zarr",
-  "vc3d": 1
+  "PHerc1447": {
+   "surface": "PHerc1447/segments/20260928183144-w060/mesh/20260928183144-on-20250521151220-8.64um.tifxyz",
+   "among": 18,
+   "corner": [
+    52,
+    231
+   ],
+   "size": [
+    120,
+    120
+   ],
+   "centres": [
+    [
+     74,
+     99
+    ],
+    [
+     95,
+     70
+    ],
+    [
+     26,
+     63
+    ],
+    [
+     20,
+     26
+    ],
+    [
+     63,
+     68
+    ],
+    [
+     96,
+     33
+    ]
+   ],
+   "radius": 11.8,
+   "vc3d": 0,
+   "sha256": {
+    "x.tif": "95236e6d94862ab0da66929ce8a44fc3f392220deda5a64df733f2a5e941695e",
+    "y.tif": "513148b4bf7bbbd7a6f1d9a890450b9f34d191ba6bbf31bd81a4cd1fff900620",
+    "z.tif": "0f3a725515a151ead4c60a8c870e9428d937d061def0c1911985a80044dfba32",
+    "meta.json": "0d3fae14ff9bd548556f4cd014dc66c5b2703aa62b39f49ffc76825b35f01fbb"
+   },
+   "prediction": "PHerc1447/representations/predictions/surfaces/20250521151220-surface-20260413222639-surface-m7-L0-th0.2.zarr"
+  }
  },
- "PHerc0841": {
-  "surface": "PHerc0841/segments/20260221022814-auto_grown_20260220174252405/mesh/20260221022814-on-20250821151531-9.366um.tifxyz",
-  "among": 3,
-  "window": [
-   43,
-   95,
-   120
-  ],
-  "centres": [
-   [
-    80,
-    18
+ "second": {
+  "PHerc0211": {
+   "surface": "PHerc0211/segments/20261028201525-crop1711-lines123-v9/mesh/20261028201525-on-20250821151803-9.362um.tifxyz",
+   "among": 1,
+   "corner": [
+    0,
+    105
    ],
-   [
-    50,
-    92
+   "size": [
+    86,
+    120
    ],
-   [
-    82,
-    72
+   "centres": [
+    [
+     31,
+     74
+    ],
+    [
+     30,
+     22
+    ],
+    [
+     55,
+     50
+    ],
+    [
+     54,
+     99
+    ]
    ],
-   [
-    32,
-    56
-   ],
-   [
-    17,
-    23
-   ],
-   [
-    18,
-    93
-   ]
-  ],
-  "sha256": {
-   "x.tif": "912895f58e1572f2b3ee43704e71f1b2e055af7b70f2d904168182a7e7b68e97",
-   "y.tif": "49db4ef0e1fd68b107f12b940840afddbeb367fde1bffdbce99488fd84d86df0",
-   "z.tif": "5fcf84a80ba590b3ab218da5aeb7780e4da8763cf45f4c9f7dee73bbfc6a1cb2",
-   "meta.json": "b597fd8d7b08acc38c8ef1bb78d8596fa4b2797610e0923b499932d23d6c8bc0"
+   "radius": 12,
+   "vc3d": 4,
+   "sha256": {
+    "x.tif": "f0e5b5ddffa853112e730f43b02693cff69f7abbef12b16068786735fd774a6d",
+    "y.tif": "258708247c94bec01c4563e66e14f9689421e6ce1ee51f6d50c566267a188d4e",
+    "z.tif": "f8dc5b4c3a7e54bc27945d002bc3f7a617ee6be76ff960bde1653da2550b42ca",
+    "meta.json": "226a79efac5de59e45f21eba9488d70d98ca58881c05a6e64a6f7a104468ac20"
+   },
+   "prediction": "PHerc0211/representations/predictions/surfaces/20250821151803-surface-20260413222639-surface-m7-L0-th0.2.zarr"
   },
-  "prediction": "PHerc0841/representations/predictions/surfaces/20250821151531-surface-20260413222639-surface-m7-L0-th0.2.zarr",
-  "vc3d": 3
- },
- "PHerc1447": {
-  "surface": "PHerc1447/segments/20260928183144-w060/mesh/20260928183144-on-20250521151220-8.64um.tifxyz",
-  "among": 18,
-  "window": [
-   52,
-   231,
-   120
-  ],
-  "centres": [
-   [
-    74,
-    99
+  "PHerc0306B": {
+   "surface": "PHerc0306B/segments/20261028110559-w074own_touchup_V5Rc/mesh/20261028110559-on-20250521133212-8.64um.tifxyz",
+   "among": 1,
+   "corner": [
+    98,
+    154
    ],
-   [
-    95,
-    70
+   "size": [
+    120,
+    120
    ],
-   [
-    26,
-    63
+   "centres": [
+    [
+     83,
+     63
+    ],
+    [
+     96,
+     93
+    ],
+    [
+     52,
+     75
+    ],
+    [
+     52,
+     39
+    ],
+    [
+     84,
+     30
+    ],
+    [
+     22,
+     51
+    ]
    ],
-   [
-    20,
-    26
-   ],
-   [
-    63,
-    68
-   ],
-   [
-    96,
-    33
-   ]
-  ],
-  "sha256": {
-   "x.tif": "95236e6d94862ab0da66929ce8a44fc3f392220deda5a64df733f2a5e941695e",
-   "y.tif": "513148b4bf7bbbd7a6f1d9a890450b9f34d191ba6bbf31bd81a4cd1fff900620",
-   "z.tif": "0f3a725515a151ead4c60a8c870e9428d937d061def0c1911985a80044dfba32",
-   "meta.json": "0d3fae14ff9bd548556f4cd014dc66c5b2703aa62b39f49ffc76825b35f01fbb"
+   "radius": 12,
+   "vc3d": 6,
+   "sha256": {
+    "x.tif": "eda19cd0cb6635a9e2b058146bafb5836a7eb618e51e8da926babc44be378d95",
+    "y.tif": "7c6dd316d9866338a30ab179e3f95438e1c10490a8ed074e4046c452b6f602e4",
+    "z.tif": "9d30b1ebb61dc2817366750bda3e71f9a42ee3980e42ab026ed355cd31a59549",
+    "meta.json": "b546aa1db018cf877cf0b18c04e29d4ac163887f146ad467ac77c0e984de77df"
+   },
+   "prediction": "PHerc0306B/representations/predictions/surfaces/20250521133212-surface-20260413222639-surface-m7-L0-th0.2.zarr"
   },
-  "prediction": "PHerc1447/representations/predictions/surfaces/20250521151220-surface-20260413222639-surface-m7-L0-th0.2.zarr",
-  "vc3d": 1
+  "PHerc0343": {
+   "surface": "PHerc0343/segments/20261007213123-concat_w047-w048_R5B2_z9500-11000/mesh/20261007213123-on-20250521140437-8.64um.tifxyz",
+   "among": 1,
+   "corner": [
+    1,
+    203
+   ],
+   "size": [
+    120,
+    120
+   ],
+   "centres": [
+    [
+     66,
+     23
+    ],
+    [
+     63,
+     61
+    ],
+    [
+     31,
+     37
+    ],
+    [
+     61,
+     99
+    ],
+    [
+     89,
+     81
+    ]
+   ],
+   "radius": 12,
+   "vc3d": 1,
+   "sha256": {
+    "x.tif": "7e61be9eaf18a4c77493051130ae0a37084e589de56a27f8f18382fb891f566b",
+    "y.tif": "46724e4b18353ab5203a1fa363e1bcdb3ebe02b3a27d95393e932859a5b7e522",
+    "z.tif": "3e2c49b79a1053918ac04e0d4d11888f94085ebeccfe3b93c8c044dba2f0250d",
+    "meta.json": "46e404e08e91f83cd80042177ea58f4932153ca7ae26c354c323cb80eda0c9f5"
+   },
+   "prediction": "PHerc0343/representations/predictions/surfaces/20250521140437-surface-20260413222639-surface-m7-L0-th0.2.zarr"
+  },
+  "PHerc0500P2-b": {
+   "surface": "PHerc0500P2/segments/20250825181928-2/mesh/20250825181928-on-20250820143440-9.362um.tifxyz",
+   "among": 32,
+   "corner": [
+    89,
+    11
+   ],
+   "size": [
+    120,
+    120
+   ],
+   "centres": [
+    [
+     63,
+     79
+    ],
+    [
+     45,
+     28
+    ],
+    [
+     97,
+     59
+    ],
+    [
+     32,
+     65
+    ],
+    [
+     97,
+     98
+    ],
+    [
+     78,
+     32
+    ]
+   ],
+   "radius": 12,
+   "vc3d": 6,
+   "sha256": {
+    "x.tif": "3e1a118f58bb10bf1b903b2ddb3ed0b9c9fd1384d4538bd547af22e0203708b0",
+    "y.tif": "42a54224a3e971b58ce3c00c603ac427bb4c37c4a5b2573897bc7e20ca24a009",
+    "z.tif": "9f208678a4b027c5524dec3dd3c97c4349c9544cf80d5f1243f20955e33fad71",
+    "meta.json": "54f951925a0d87473c5d4ffeb768551f73e48fff94b1bf7ad2158b7997a724d2"
+   },
+   "prediction": "PHerc0500P2/representations/predictions/surfaces/20250820143440-surface-20260413222639-surface-m7-L0-th0.2.zarr"
+  }
  }
 }

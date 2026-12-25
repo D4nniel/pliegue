@@ -8,7 +8,8 @@ inside a wide gap. Here that kind of interpolation is only the starting guess.
    Every visible layer votes, so a break in one sheet is bridged by the sheets around it.
 3. Integrate those slopes over the gap with the rim fixed and move the surface.
    Repeat with narrower windows, then on a finer grid.
-4. Attach the surface to the predicted sheet it now runs along.
+4. Attach the surface to the predicted sheet it now runs along, at the distance the
+   known trace keeps from it around the gap.
 5. Slide the nodes within the surface until grid spacing and angles continue
    the ones measured around the rim.
 
@@ -27,21 +28,24 @@ BLUR = 1.5              # Gaussian along each column, so binary sheets have usab
 # the Gaussian weight around the surface. It spans a few windings on purpose: one layer
 # can break or touch its neighbour, the stack as a whole seldom does.
 FOLLOW = ((2,40,2,24),(2,40,2,24),(2,40,2,24),(4,32,2,24))
-# Passes that also attach the surface to the predicted sheet within SNAP_REACH.
+# Passes that also attach the surface to the predicted sheet within SNAP_REACH. The pull
+# fades when the distance between the trace and its sheet varies more than SPREAD voxels.
 SNAP = ((4,16,1,7),)*4
 SNAP_REACH = 4
-PULL = .02
+PULL = .03
+SPREAD = .5
 BEND = (2.,20.)         # Resistance to bending while following and while attaching.
 REACH = 48
 SLOPE = .4              # Steeper than this against the nearest layers counts as doubtful.
-RIM = .5                # Share of the rim that must lie on the prediction.
+SCATTER = 1.3           # A trace that wanders more than this around its sheet does not follow it.
 
-def refine(grid,k):
-    """Bicubic grid with k intervals per original interval. Original nodes are kept."""
+def refine(grid,k,degree=3):
+    """Spline grid with k intervals per original interval. Original nodes are kept."""
     h,w = grid.shape[:2]
     u = np.linspace(0,h-1,(h-1)*k+1)
     v = np.linspace(0,w-1,(w-1)*k+1)
-    return np.stack([RectBivariateSpline(range(h),range(w),grid[...,i],s=0)(u,v) for i in range(3)],-1)
+    return np.stack([RectBivariateSpline(range(h),range(w),grid[...,i],kx=degree,ky=degree,s=0)(u,v)
+                     for i in range(grid.shape[-1])],-1)
 
 def normals(grid):
     n = np.cross(np.gradient(grid,axis=0),np.gradient(grid,axis=1))
@@ -136,20 +140,35 @@ def slopes(values,depth,width):
         evidence.append(den)
     return shift,evidence
 
-def nearest_sheet(values,depth,k):
-    """Subvoxel depth of the predicted sheet in reach and how much to trust it."""
-    p = np.where(np.abs(depth)<=SNAP_REACH,values,0)
-    i = np.argmax(p*np.exp(-.5*(depth/SNAP_REACH)**2),-1)
+def nearest_sheet(values,depth,k,expected):
+    """Subvoxel depth of the predicted sheet around an expected depth and how much to trust it."""
+    r = depth-expected[...,None]
+    p = np.where(np.abs(r)<=SNAP_REACH,values,0)
+    i = np.argmax(p*np.exp(-.5*(r/SNAP_REACH)**2),-1)
     at = lambda j: np.take_along_axis(p,np.clip(j,0,len(depth)-1)[...,None],-1)[...,0]
     lo,mid,hi = at(i-1),at(i),at(i+1)
     curve = lo-2*mid+hi
     sub = np.where(np.abs(curve)>1e-6,.5*(lo-hi)/np.where(np.abs(curve)>1e-6,curve,1),0)
-    found = depth[i]+np.clip(sub,-.5,.5)
+    found = depth[i]+np.clip(sub,-.5,.5)-expected
     mean = ndi.gaussian_filter(found*mid,k)/(ndi.gaussian_filter(mid,k)+1e-3)
     # A stretch that disagrees with its surroundings is more likely to be another sheet.
     return found,np.minimum(mid/.6,1)*np.exp(-.5*((found-mean)/1.2)**2)
 
-def follow(start,missing,scan):
+def clearance(scan,start,missing):
+    """Depth of the sheet under the known nodes, continued into the gap, and its scatter.
+
+    Published traces may run along one face of the predicted sheet or a few voxels off it.
+    """
+    depth = np.arange(-8,9,dtype=np.float32)
+    values = np.where(missing[...,None],0,columns(scan,start,depth,1)[1])
+    common = values.sum((0,1))*np.exp(-.5*(depth/SNAP_REACH)**2)*(np.abs(depth)<=6)
+    usual = np.full(missing.shape,depth[np.argmax(common)])
+    found,trust = nearest_sheet(values,depth,1,usual)
+    D = _differences(np.ones_like(missing))
+    smooth = splu((sp.diags(trust.ravel()+1e-6)+2*D.T@D).tocsc()).solve((trust*found).ravel()).reshape(missing.shape)
+    return usual+smooth,float(np.sqrt((trust*(found-smooth)**2).sum()/(trust.sum()+1e-9)))
+
+def follow(start,missing,scan,sheet,strength):
     """Return the refined surface and its refinement factor."""
     surface,k,grids = start,1,{}
     for i,(factor,half,step,width) in enumerate(FOLLOW+SNAP):
@@ -167,8 +186,8 @@ def follow(start,missing,scan):
         target = pull = None
         attach = i>=len(FOLLOW)
         if attach:
-            target,trust = nearest_sheet(values,depth,k)
-            target,pull = target[grid.free],PULL*trust[grid.free]
+            target,trust = nearest_sheet(values,depth,k,refine(sheet[...,None],k,1)[...,0])
+            target,pull = target[grid.free],strength*trust[grid.free]
         move = grid.integrate(slope,weight,BEND[attach]*(k/2)**2,target,pull)
         surface = surface+np.clip(move,-14,14)[...,None]*n
     return surface,k
@@ -247,11 +266,11 @@ def place(surface,k,patch,missing,passes=6):
         x[missing] = np.clip(x[missing]+np.clip(d[count:],-1,1),0,w-1)
     return at(y,x)
 
-def support(scan,nodes):
-    """Distance from each node to the nearest predicted sheet along the normal, up to four voxels."""
+def support(scan,nodes,sheet):
+    """Distance along the normal between the expected sheet and a predicted one, up to four voxels."""
     depth = np.arange(-4,4.01,.5)
     n = normals(nodes)
-    near = scan.sample(nodes[...,None,:]+depth[:,None]*n[...,None,:])>=128
+    near = scan.sample(nodes[...,None,:]+(sheet[...,None]+depth)[...,None]*n[...,None,:])>=128
     return np.where(near,np.abs(depth),np.inf).min(-1)
 
 def misalignment(scan,surface,k):
@@ -264,7 +283,7 @@ def misalignment(scan,surface,k):
     return ndi.uniform_filter(worst,2*k+1)[::k,::k]
 
 def classes(distance,slope):
-    """1 on a predicted sheet and parallel to it, 2 doubtful, 3 no sheet within four voxels."""
+    """1 along a predicted sheet and parallel to it, 2 doubtful, 3 no sheet within four voxels."""
     good = (distance<=1)&(slope<=SLOPE)
     return np.where(good,1,np.where(np.isfinite(distance),2,3)).astype(np.uint8)
 
@@ -288,7 +307,7 @@ def fill(xyz,good,coords,volume,reach=REACH):
     """Fill one enclosed gap.
 
     Returns the positions of the nodes `coords`, their class (see `classes`), the reason to
-    withhold the fill, if any, and the share of the rim that lies on the prediction.
+    withhold the fill, if any, and the scatter of the known trace around its sheet.
     """
     lo = np.maximum(coords.min(0)-MARGIN,0)
     hi = np.minimum(coords.max(0)+MARGIN+1,good.shape)
@@ -306,12 +325,10 @@ def fill(xyz,good,coords,volume,reach=REACH):
         return start[at],nothing,str(e),None
     gap = np.zeros_like(missing)
     gap[at] = True
-    # The method assumes that the trace runs along this prediction in the first place.
-    rim = ndi.binary_dilation(gap,np.ones((3,3)),iterations=2)&~missing
-    on_sheet = float((support(scan,start)[rim]<=1).mean())
-    if on_sheet<RIM:
-        return start[at],nothing,"rim off prediction",on_sheet
-    surface,k = follow(start,missing,scan)
+    sheet,scatter = clearance(scan,start,missing)
+    if scatter>SCATTER:
+        return start[at],nothing,"trace off the prediction",scatter
+    surface,k = follow(start,missing,scan,sheet,PULL*np.exp(-.5*(scatter/SPREAD)**2))
     nodes = place(surface,k,patch,missing)
-    kind = classes(support(scan,nodes),misalignment(scan,surface,k))[at]
-    return nodes[at],kind,fault(nodes,gap,spacing(patch,missing)),on_sheet
+    kind = classes(support(scan,nodes,sheet),misalignment(scan,surface,k))[at]
+    return nodes[at],kind,fault(nodes,gap,spacing(patch,missing)),scatter

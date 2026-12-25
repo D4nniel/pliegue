@@ -1,14 +1,21 @@
-"""Test gaps in five scrolls that played no part in developing the guided fill.
+"""Test gaps picked at random in published surfaces, before the guided fill has seen them.
 
-`pick` was run before any of these surfaces had been filled. With a fixed seed it goes
-through the published surfaces of each scroll in random order and keeps the first random
-120 x 120 node window with room for six discs of 441 nodes, or for fewer if none has room
-for six. blind.json records the choice.
-`make` rebuilds the windows from the public bucket.
+`first` holds 27 gaps in five scrolls. They were the blind test of the first version of
+guided.py (commit 9cb4577). It showed that many public traces run a few voxels off the
+prediction, which that version could not handle. The method was changed, so these gaps
+count as development data since.
+`second` is the blind test of the changed version, in three scrolls that had not been used
+before and in another surface of PHerc0500P2. It was picked and committed before that
+version had filled any of its gaps.
 
-VC3D reads normal grids of up to 1.7 GB per gap here. `vc3d` in blind.json is the number of
-gaps, in the recorded order, to fill with VC3D as well. It was set from those sizes alone, to
-stay within a fixed download allowance and still cover every scroll, before filling anything.
+With a fixed seed, `pick` goes through the published surfaces of each scroll in random
+order and keeps the first random window of 120 x 120 nodes, or the full height of a
+narrower surface, with room for six discs, or for fewer if no surface has room for six.
+blind.json records the choice. `make` rebuilds the windows from the public bucket.
+
+VC3D reads up to 1.4 GB of normal grids per gap here. `vc3d` in blind.json is how many gaps,
+in the recorded order, are filled with VC3D as well. It was set from the size of the grids,
+before filling any gap, to stay within a fixed download allowance.
 """
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
@@ -26,15 +33,16 @@ from PIL import Image
 from scipy import ndimage as ndi
 
 ROOT = Path(__file__).resolve().parent
+PLAN = ROOT/"blind.json"
 BUCKET = "https://vesuvius-challenge-open-data.s3.amazonaws.com/"
-SCANS = {"PHerc0139":"20250728140407","PHerc0500P2":"20250820143440","PHerc0800":"20250521135224",
-         "PHerc0841":"20250821151531","PHerc1447":"20250521151220"}
+SCANS = {"PHerc0211":"20250821151803","PHerc0306B":"20250521133212","PHerc0343":"20250521140437",
+         "PHerc0500P2":"20250820143440"}
 PREDICTION = "{0}/representations/predictions/surfaces/{1}-surface-20260413222639-surface-m7-L0-th0.2.zarr"
-SEED = 20261225
+SEED = 20261226
 WINDOW = 120
 DISCS = 6
-RADIUS = 11.8           # 441 nodes, as in the published VC3D inpainting test.
-CLEAR = 17              # The trace must be complete this far around each centre.
+RADIUS = 12             # 441 nodes, as in the published VC3D inpainting test.
+CLEAR = 20              # The trace must be complete this far around each centre. VC3D needs 19.
 APART = 32
 TRIES = 40
 
@@ -65,28 +73,28 @@ def candidates(scroll):
     with ThreadPoolExecutor(12) as pool:
         return sorted(sum(pool.map(look,listing(scroll+"/segments/")[1]),[]))
 
-def disc():
+def disc(radius):
     r = np.arange(-12,13)
     y,x = np.meshgrid(r,r,indexing="ij")
-    keep = y*y+x*x<=RADIUS**2
+    keep = y*y+x*x<=radius**2
     return np.stack([y[keep],x[keep]],1)
 
 def choose(good,rng,need):
-    """The first random window with room for every disc, as a corner and disc centres."""
-    size = min(WINDOW,*good.shape)
+    """The first random window with room for every disc: its corner, its size and the centres."""
+    size = [min(WINDOW,n) for n in good.shape]
     room = ndi.binary_erosion(good,np.ones((3,3)),iterations=CLEAR)
     if not room.any():
         return None
     for _ in range(TRIES):
-        y,x = (int(rng.integers(n-size+1)) for n in good.shape)
+        corner = [int(rng.integers(n-s+1)) for n,s in zip(good.shape,size)]
         # Keep every disc and its complete surroundings inside the window.
-        inner = np.s_[y+CLEAR:y+size-CLEAR,x+CLEAR:x+size-CLEAR]
+        inner = tuple(slice(c+CLEAR,c+s-CLEAR) for c,s in zip(corner,size))
         centres = []
         for p in rng.permutation(np.argwhere(room[inner]))+CLEAR:
             if all(np.hypot(*(p-q))>=APART for q in centres):
                 centres.append(p)
             if len(centres)==need:
-                return [y,x,size],[c.tolist() for c in centres]
+                return dict(corner=corner,size=size,centres=[c.tolist() for c in centres])
     return None
 
 def surface(path):
@@ -105,14 +113,13 @@ def write(folder,xyz,meta):
                 bbox=[xyz[good].min(0).tolist(),xyz[good].max(0).tolist()])
     (folder/"meta.json").write_text(json.dumps(meta,indent=2)+"\n",encoding="utf8")
 
-def pick():
+def pick(used):
     out = {}
     for k,scroll in enumerate(sorted(SCANS)):
         rng = np.random.default_rng([SEED,k])
-        names = candidates(scroll)
+        names = [n for n in candidates(scroll) if n not in used]
         order = [str(n) for n in rng.permutation(names)]
         load = lru_cache(None)(surface)
-        found = None
         for need,path in ((n,p) for n in range(DISCS,2,-1) for p in order):
             xyz,meta,digests = load(path)
             found = choose((xyz>=0).all(-1),rng,need)
@@ -120,31 +127,32 @@ def pick():
                 break
         else:
             raise SystemExit(f"{scroll}: no surface has room for the test gaps")
-        out[scroll] = dict(surface=path,among=len(names),window=found[0],centres=found[1],
-                           sha256=digests,prediction=PREDICTION.format(scroll,SCANS[scroll]))
-        print(scroll,len(names),path.split("/")[-1],xyz.shape[:2],found[0],len(found[1]),"discs")
+        case = scroll+"-b" if any(n.startswith(scroll+"/") for n in used) else scroll
+        out[case] = dict(surface=path,among=len(names),**found,radius=RADIUS,vc3d=DISCS,sha256=digests,
+                         prediction=PREDICTION.format(scroll,SCANS[scroll]))
+        print(case,len(names),path.split("/")[-1],xyz.shape[:2],found)
     return out
 
-def make(plan,destination):
-    for scroll,p in plan.items():
+def plan():
+    return json.loads(PLAN.read_text(encoding="utf8"))
+
+def make(cases,destination):
+    for case,p in cases.items():
         xyz,meta,digests = surface(p["surface"])
         if digests!=p["sha256"]:
-            raise SystemExit(f"{scroll}: the public surface has changed")
-        y,x,size = p["window"]
-        crop = xyz[y:y+size,x:x+size].copy()
+            raise SystemExit(f"{case}: the public surface has changed")
+        crop = xyz[tuple(slice(c,c+s) for c,s in zip(p["corner"],p["size"]))].copy()
         crop[~(crop>=0).all(-1)] = -1
-        write(Path(destination)/scroll/"truth.tifxyz",crop,meta)
+        write(Path(destination)/case/"truth.tifxyz",crop,meta)
         for n,c in enumerate(p["centres"],1):
-            crop[tuple((np.array(c)+disc()).T)] = -1
+            crop[tuple((np.array(c)+disc(p["radius"])).T)] = -1
             if n==p["vc3d"]:
-                write(Path(destination)/scroll/"vc3d-input.tifxyz",crop,meta)
-        write(Path(destination)/scroll/"punched.tifxyz",crop,meta)
+                write(Path(destination)/case/"vc3d-input.tifxyz",crop,meta)
+        write(Path(destination)/case/"punched.tifxyz",crop,meta)
 
 if __name__ == "__main__":
-    plan = ROOT/"blind.json"
-    if sys.argv[1:]==["pick"] and not plan.exists():
-        plan.write_text(json.dumps(pick(),indent=1)+"\n",encoding="utf8")
-    elif len(sys.argv)==3 and sys.argv[1]=="make":
-        make(json.loads(plan.read_text(encoding="utf8")),sys.argv[2])
-    else:
-        raise SystemExit("Usage: blind.py make DESTINATION")
+    if sys.argv[1:]!=["pick"] or "second" in plan():
+        raise SystemExit("The picks are made. Use wide.py to rebuild and fill them.")
+    record = plan()
+    record["second"] = pick({p["surface"] for p in record["first"].values()})
+    PLAN.write_text(json.dumps(record,indent=1)+"\n",encoding="utf8")
