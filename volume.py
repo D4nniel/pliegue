@@ -47,6 +47,7 @@ class Volume:
             self.cache = Path(cache or Path.home()/".cache"/"pliegue")/place.netloc/place.path.strip("/")
             if level:
                 self.cache = self.cache/self.level
+            self.cache = self.cache.resolve()       # Windows counts every ".." towards its limit of 260 characters.
         meta = json.loads(self._bytes(".zarray") or b"null")
         if (not meta or meta.get("zarr_format")!=2 or meta.get("dtype")!="|u1" or meta.get("order")!="C" or
             meta.get("filters") or meta.get("fill_value") or len(meta["shape"])!=3):

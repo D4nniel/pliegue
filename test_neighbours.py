@@ -1,5 +1,5 @@
-"""Checks of neighbours.py and windings.py on synthetic stacks of sheets. No downloads."""
-from contextlib import redirect_stdout
+"""Checks of neighbours.py, join.py and windings.py on synthetic stacks of sheets. No downloads."""
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 import csv
 import io
@@ -9,6 +9,7 @@ import tempfile
 import unittest
 import numpy as np
 from PIL import Image
+import join
 import neighbours as nb
 import windings
 from pliegue import read_surface
@@ -115,6 +116,60 @@ class NeighbourTest(unittest.TestCase):
         inner = nb.ndi.binary_erosion(where,iterations=2)
         self.assertTrue((counted[inner]==2).all())
         self.assertGreater((counted[~where]==1).mean(),.95)
+
+    def test_own_sheet(self):
+        xyz,good = trace()
+        rough = xyz.copy()
+        # The trace swings up to seven voxels to both sides of its sheet.
+        rough[...,2] += 7*np.sin(xyz[...,0]/50)*np.sin(xyz[...,1]/60)
+        self.assertGreater((np.abs(offset(rough))*GAP>3.5).mean(),.2)
+        found = nb.neighbours(rough,good,Stack(),1,own=True)
+        self.assertEqual(sorted(found),[-1,0,1])
+        for k,result in found.items():
+            self.assertGreater(sure(result).mean(),.8)
+            self.assertLess(np.abs(offset(result[0])-k)[sure(result)].max()*GAP,2)
+
+    def test_join(self):
+        xyz,good = trace(40,44)
+        full = np.full(good.shape,5.,np.float32)
+        a,b,c = (xyz.copy() for _ in range(3))
+        a[5:15,5:15,2] += GAP                   # The first version has slipped onto the next sheet here.
+        doubt = full.copy()
+        doubt[25:35,5:15] = 0                   # It is not sure here, and it is wrong.
+        a[25:35,5:15,2] -= GAP
+        doubt[:,40:] = 3                        # It is only a little sure here, and the others have no nodes.
+        b[...,2] += 1
+        some = good.copy()
+        some[:,38:] = False
+        grid,votes = join.join([(a,good,doubt),(b,some,full*some)])
+        self.assertTrue((votes[6:14,6:14]==0).all())            # A tie.
+        self.assertTrue((votes[26:34,6:14]==1).all())
+        self.assertLess(np.abs(grid[26:34,6:14,2]-b[26:34,6:14,2]).max(),.6)
+        self.assertTrue((votes[:,42:]==0).all())
+        self.assertTrue((votes[18:22,20:34]==2).all())
+        np.testing.assert_array_equal(grid[18:22,20:34],a[18:22,20:34])
+        c,seen = c[:,::-1],some[:,::-1]                         # This trace has its side out on the other side.
+        grid,votes = join.join([(a,good,doubt),(b,some,full*some),(c,seen,full*seen)])
+        self.assertTrue((votes[6:14,6:14]==2).all())            # The majority is right.
+        self.assertLess(np.abs(offset(grid[6:14,6:14])).max()*GAP,1.5)
+        self.assertTrue((votes[18:22,20:34]==3).all())
+
+    def test_join_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            for j in (0,2):
+                save(folder/f"w{j}",turn(j))
+                nb.export(folder/f"w{j}",folder/f"found{j}",Roll(),1,True)
+            versions = [folder/"found0"/"out1.tifxyz",folder/"found2"/"in1.tifxyz"]
+            nodes,votes = join.export(folder/"w1",versions,2)
+            self.assertEqual(votes[0],0)
+            self.assertGreater(votes[1],.8*nodes)
+            xyz,good,meta,_ = read_surface(folder/"w1")
+            self.assertEqual(good.sum(),votes[1])
+            self.assertNotIn("winding_offset",meta)
+            self.assertLess(np.abs(np.hypot(xyz[good][:,0]-900,xyz[good][:,1]-900)-(400+GAP+6*np.sin(xyz[good][:,2]/60))).max(),1.5)
+            with self.assertRaises(ValueError):
+                join.export(folder/"w1",versions)
 
     def test_blocks_agree_with_the_whole(self):
         xyz,good = trace(30,90)
@@ -238,6 +293,27 @@ class NeighbourTest(unittest.TestCase):
                 agree = windings.compare(at,15,16,loaded,{16:loaded[18]})[1]       # Not a second trace of w016.
                 self.assertFalse(agree.any())
         self.assertEqual([windings.number(j) for j in (41,42,43,45,46,47)],[41,41,42,44,44,46])
+
+    def test_score_of_joined_windings(self):
+        for flip in (1,-1):
+            with tempfile.TemporaryDirectory() as folder:
+                traces,found = Path(folder)/"traces",Path(folder)/"found"
+                for j in range(-1,5):
+                    save(traces/f"w{10+j:03d}",turn(j)[:,::flip])
+                for name in ("w010","w013"):
+                    nb.export(traces/name,found/name,Roll(),2,True)
+                text = io.StringIO()
+                with redirect_stdout(text),redirect_stderr(io.StringIO()):
+                    windings.between(traces,found)
+                rows = list(csv.DictReader(io.StringIO(text.getvalue())))
+                near,far = ("out1","in2") if flip>0 else ("in1","out2")
+                self.assertEqual([(r["winding"],r["versions"]) for r in rows[::3]],
+                                 [("w011",f"w010/{near} w013/{far}"),("w012",f"w013/{far[:-1]}1 w010/{near[:-1]}2")])
+                for r in rows:
+                    if r["votes"]!="0":
+                        self.assertEqual(r["right"],r["checked"])
+                    if r["votes"]=="2":
+                        self.assertGreater(int(r["right"]),1200)
 
 if __name__ == "__main__":
     unittest.main()

@@ -41,6 +41,7 @@ TILE = 5                # Sheets are assembled from patches of at most TILE x TI
 VOTERS = 10             # Side of the tiles in which the runs of a sheet vote for its number.
 COMMON = 30             # Runs in smaller sheets do not count as a layer.
 STEP,JUMP = .6,25.      # Cost of a sheet leaving the stack by one voxel, and by any distance.
+REACH = 10.             # The sheet of the trace is looked for within this distance of it.
 SLIP = 4.               # A surface that leaves the stack by more than this changes sheet.
 SURE = 2.               # Least margin of a reliable node.
 SPECK = 15              # Doubtful spots of up to this many nodes are kept when all around is reliable.
@@ -264,8 +265,11 @@ def sheets(nodes,node,centre,table,shift,quality,height):
     half = total.row<total.col
     return contract(size,total.row[half],total.col[half],total.data[half])[patch]
 
-def number(nodes,node,centre,sheet,height,most=7,passes=25):
-    """Winding of every run, counted from the trace, and the share of its surroundings that agrees."""
+def number(nodes,node,centre,sheet,height,most=7,passes=25,own_too=False):
+    """Winding of every run, counted from the trace, and the share of its surroundings that agrees.
+
+    Only runs at the trace get number 0, unless `own_too` lets the rest of their sheet have it.
+    """
     count = nodes.count
     counts = np.bincount(sheet)[sheet]>=COMMON
     offset = centre-(height[node]+DEPTH)
@@ -300,7 +304,8 @@ def number(nodes,node,centre,sheet,height,most=7,passes=25):
     score = votes
     for _ in range(passes):
         score = votes+.9*(spread@score)/degree
-    score[:,most] = 0
+    if not own_too:
+        score[:,most] = 0
     share = score.max(1)/np.maximum(score.sum(1),1e-6)
     return np.where(own,0,(score.argmax(1)-most)[at]),share[at]
 
@@ -341,9 +346,10 @@ def winding(k,nodes,p,shift,height,label,trust):
     Support is 1 on a run with this number, 3 off the predicted sheets, and 2 on any other
     run or where the surface slips from one sheet of the stack to another.
     """
-    mine = -p*(.4+.6*trust)
+    mine = -p*(.4+.6*trust) if k else -p
     cost = np.where(label==k,mine,np.where(label==99,-.3*p,p*trust)).astype(np.float32)
-    cost[(DEPTHS-height[:,None])*np.sign(k)<5] = 3
+    rise = DEPTHS-height[:,None]
+    cost[rise*np.sign(k)<5 if k else np.abs(rise)>REACH] = 3
     total = _paths(nodes,cost,shift)
     i = total.argmin(1)
     each = np.arange(len(i))
@@ -364,9 +370,8 @@ def winding(k,nodes,p,shift,height,label,trust):
             support[ends] = np.maximum(support[ends],2)
     return depth,margin,support
 
-def solve(xyz,good,volume,count):
-    """Positions, margins and support of the windings 1..count and -1..-count of one block."""
-    wanted = (*range(1,count+1),*range(-1,-count-1,-1))
+def solve(xyz,good,volume,wanted):
+    """Positions, margins and support of the wanted windings of one block."""
     nodes = Nodes(good)
     base,normal,height = (f[good] for f in frame(xyz,good))
     sheet = np.concatenate([volume.nearest(b[:,None]+DEPTHS[:,None]*n[:,None])>=128 for b,n in
@@ -377,24 +382,27 @@ def solve(xyz,good,volume,count):
     p = ndi.gaussian_filter1d(sheet.astype(np.float32),1,axis=1)
     shift,quality = shifts(p,nodes)
     of = sheets(nodes,node,centre,table,shift,quality,height)
-    k,share = number(nodes,node,centre,of,height)
-    weight = np.minimum(np.bincount(of)[of]*np.clip(2*share-1,0,1)/300,1)
-    label = np.where(table>=0,k[table],99)
-    trust = np.where(table>=0,weight[table],0).astype(np.float32)
+    def numbered(own_too):
+        k,share = number(nodes,node,centre,of,height,own_too=own_too)
+        weight = np.minimum(np.bincount(of)[of]*np.clip(2*share-1,0,1)/300,1)
+        return np.where(table>=0,k[table],99),np.where(table>=0,weight[table],0).astype(np.float32)
+    names = {own_too:numbered(own_too) for own_too in {k==0 for k in wanted}}
     out = []
     for k in wanted:
-        depth,margin,support = winding(k,nodes,p,shift,height,label,trust)
+        depth,margin,support = winding(k,nodes,p,shift,height,*names[k==0])
         out.append((k,base+depth[:,None]*normal,margin,support))
     return out
 
-def neighbours(xyz,good,volume,count=1,progress=None):
+def neighbours(xyz,good,volume,count=1,progress=None,own=False):
     """Solve a trace of any length in overlapping blocks of columns.
 
     Returns, per winding, a grid of positions, the margin and the support of its nodes.
+    With `own`, winding 0 is the trace itself, laid on its sheet.
     """
     wide = good.shape[1]
+    wanted = (*range(1,count+1),*range(-1,-count-1,-1))+(0,)*own
     out = {k:(np.full(xyz.shape,-1,np.float32),np.zeros(good.shape,np.float32),np.zeros(good.shape,np.uint8))
-           for k in (*range(1,count+1),*range(-1,-count-1,-1))}
+           for k in wanted}
     for a in range(0,wide,BLOCK):
         lo,hi = max(a-PAD,0),min(a+BLOCK+PAD,wide)
         part = good[:,lo:hi]
@@ -406,7 +414,7 @@ def neighbours(xyz,good,volume,count=1,progress=None):
         keep[:,a:a+BLOCK] = good[:,a:a+BLOCK]
         keep = keep[cut]
         inside = keep[good[cut]]
-        for k,*fields in solve(xyz[cut],good[cut],volume,count):
+        for k,*fields in solve(xyz[cut],good[cut],volume,wanted):
             for whole,f in zip(out[k],fields):
                 whole[cut][keep] = f[inside]
         if progress:
@@ -414,17 +422,20 @@ def neighbours(xyz,good,volume,count=1,progress=None):
     return out
 
 def reliable(xyz,good,margin,support,least=25):
-    """Nodes on a run with the number of the winding and a sufficient margin.
-
-    Specks of doubt inside them are kept. Nodes on torn edges and islands of fewer than `least`
-    nodes are not. An edge is torn if it is twice as long as usual in this winding, or half.
-    """
+    """Nodes on a run with the number of the winding and a sufficient margin, and specks of doubt inside them."""
     keep = good&(support==1)&(margin>SURE)
     part,_ = ndi.label(good&~keep)
     speck = np.bincount(part.ravel())<=SPECK
     speck[np.unique(part[ndi.binary_dilation(~good,np.ones((3,3)),border_value=1)])] = False
     speck[0] = False
-    keep |= speck[part]
+    return whole(xyz,keep|speck[part],least)
+
+def whole(xyz,keep,least=25):
+    """Leave out nodes on torn edges and islands of fewer than `least` nodes.
+
+    An edge is torn if it is twice as long as usual in this winding, or half.
+    """
+    keep = keep.copy()
     for axis in (0,1):
         a,b = np.moveaxis(xyz,axis,0),np.moveaxis(keep,axis,0)
         length = np.linalg.norm(a[1:]-a[:-1],axis=-1)
@@ -446,7 +457,7 @@ def area(xyz,good):
     norm = lambda a,b: np.linalg.norm(np.cross(a,b),axis=-1)/2
     return float((norm(q-p,r-p)+norm(q-t,r-t))[whole].sum())
 
-def export(source,dest,volume,count=1,everything=False,progress=None):
+def export(source,dest,volume,count=1,everything=False,progress=None,own=False):
     """Write each winding as a tifxyz of its own, on the grid of the trace, with the margin of every node.
 
     Doubtful nodes are left out. With `everything` they stay, and their margin is written as zero.
@@ -457,7 +468,7 @@ def export(source,dest,volume,count=1,everything=False,progress=None):
     if not 1<=count<=3:
         raise ValueError("Ask for one to three windings on each side")
     xyz,good,meta,_ = read_surface(source)
-    found = neighbours(xyz,good,volume,count,progress)
+    found = neighbours(xyz,good,volume,count,progress,own)
     meta.pop("area",None)
     dest.mkdir(parents=True)
     report = []
@@ -465,7 +476,7 @@ def export(source,dest,volume,count=1,everything=False,progress=None):
         sure = reliable(grid,good,margin,support)
         keep = good if everything else sure
         grid = np.where(keep[...,None],grid,-1).astype(np.float32)
-        name = f"{'out' if k>0 else 'in'}{abs(k)}"
+        name = f"{'out' if k>0 else 'in'}{abs(k)}" if k else "own"
         folder = dest/(name+".tifxyz")
         folder.mkdir()
         for i,axis in enumerate("xyz"):
@@ -489,7 +500,8 @@ if __name__ == "__main__":
     parser.add_argument("--cache",type=Path,help="Where to keep the downloaded parts of the prediction")
     parser.add_argument("--count",type=int,default=1,help="Windings on each side of the trace, 1 to 3")
     parser.add_argument("--all",action="store_true",help="Keep the doubtful nodes too, with a margin of zero")
+    parser.add_argument("--own",action="store_true",help="Also lay the trace itself on its sheet")
     args = parser.parse_args()
     from volume import Volume
-    for row in export(args.source,args.destination,Volume(args.prediction,args.cache),args.count,args.all):
+    for row in export(args.source,args.destination,Volume(args.prediction,args.cache),args.count,args.all,own=args.own):
         print(f"{row['folder']}: {row['reliable']} of {row['nodes']} nodes, {row['area']} square voxels")
