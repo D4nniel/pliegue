@@ -54,6 +54,8 @@ python pliegue.py trace filled --prediction $scroll/representations/predictions/
 
 It reads 273 MB of the prediction, keeps them in `~/.cache/pliegue` for the next run, and prints `(21, 18, 2580)`: 21 holes, 18 filled, 2,580 new nodes. For another trace, pass the surface prediction of the scan it was traced on. A local OME-Zarr folder works too.
 
+Filled copies of this trace and of two others are [ready to download](https://github.com/D4nniel/pliegue/releases/tag/v2.0).
+
 | Output | |
 | --- | --- |
 | `filled/surface.tifxyz/` | The filled grid. Original nodes keep their exact coordinates. VC3D's command line reads it. |
