@@ -1,0 +1,14 @@
+gaps,surface,class,nodes,contrast
+real,guided,1,1040,7.57
+real,guided,2,2013,3.63
+real,guided,3,835,-3.70
+real,vc3d,1,925,5.54
+real,vc3d,2,1553,4.88
+real,vc3d,3,1410,-5.15
+test,guided,1,22262,10.03
+test,guided,2,2230,2.54
+test,guided,3,645,0.45
+test,trace,1,25137,11.03
+test,vc3d,1,19482,11.64
+test,vc3d,2,3969,6.06
+test,vc3d,3,1686,-1.53

@@ -35,8 +35,9 @@ def _decoder():
     return decode
 
 class Volume:
-    """Full-resolution level. Absent chunks are empty, any other read error stops the run."""
-    def __init__(self,root,cache=None):
+    """One level, by default the full resolution. Absent chunks are empty, any other read error stops the run."""
+    def __init__(self,root,cache=None,level=0):
+        self.level = str(level)
         self.remote = str(root).startswith("https://")
         self.root = str(root).rstrip("/") if self.remote else Path(root)
         self.name = self.root if self.remote else self.root.resolve().name
@@ -44,6 +45,8 @@ class Volume:
         if self.remote:
             place = urlsplit(self.root)
             self.cache = Path(cache or Path.home()/".cache"/"pliegue")/place.netloc/place.path.strip("/")
+            if level:
+                self.cache = self.cache/self.level
         meta = json.loads(self._bytes(".zarray") or b"null")
         if (not meta or meta.get("zarr_format")!=2 or meta.get("dtype")!="|u1" or meta.get("order")!="C" or
             meta.get("filters") or meta.get("fill_value") or len(meta["shape"])!=3):
@@ -59,14 +62,14 @@ class Volume:
     def _bytes(self,name):
         """Raw contents of a file in this level, or None if it does not exist."""
         if not self.remote:
-            path = self.root/"0"/name
+            path = self.root/self.level/name
             return path.read_bytes() if path.exists() else None
         path = self.cache/name.replace("/","_")
         if path.exists():
             return path.read_bytes() or None
         for attempt in range(4):
             try:
-                url = f"{self.root}/0/{name}"
+                url = f"{self.root}/{self.level}/{name}"
                 with urllib.request.urlopen(quote(url,safe=":/"),timeout=30) as r:
                     data = r.read()
                 break

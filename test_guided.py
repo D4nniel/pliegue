@@ -176,14 +176,19 @@ class Guided(unittest.TestCase):
     def test_withholds_tears_and_folds(self):
         full,_,good = mesh()
         wanted = np.full((19,19),20.),np.full((20,18),20.)
-        self.assertEqual(guided.fault(full,~good,wanted),"")
-        for node,shift,reason in (((10,9),(0,0,45),"edge"),((10,9),(12,12,0),"orientation")):
-            bad = full.astype(float)
-            bad[node] += shift
-            self.assertEqual(guided.fault(bad,~good,wanted),reason)
-            bad = full.astype(float)
-            bad[1,1] += shift
-            self.assertEqual(guided.fault(bad,~good,wanted),"")
+        broken = lambda nodes: [share>guided.BROKEN for share in guided.damage(nodes,~good,wanted)[1:]]
+        self.assertEqual(broken(full),[False,False])
+        for shift,expected in (((0,0,45),[True,False]),((12,12,0),[False,True])):
+            for nodes,result in (((9,12),expected),((1,17),[False,False])):
+                bad = full.astype(float)
+                bad[nodes,nodes] += shift
+                self.assertEqual(broken(bad),result)
+        # A single long edge to a stray node on the rim is marked and does not stop the fill.
+        i,j = 10,np.flatnonzero(~good[10])[0]
+        bad = full.astype(float)
+        bad[i,j-1] += (0,0,45)
+        self.assertEqual(broken(bad),[False,False])
+        self.assertEqual(np.argwhere(guided.damage(bad,~good,wanted)[0]).tolist(),[[i,j-1],[i,j]])
 
     def test_export_marks_support_and_replays_a_review(self):
         full,xyz,good = mesh()

@@ -38,6 +38,7 @@ BEND = (2.,20.)         # Resistance to bending while following and while attach
 REACH = 48
 SLOPE = .4              # Steeper than this against the nearest layers counts as doubtful.
 SCATTER = 1.3           # A trace that wanders more than this around its sheet does not follow it.
+BROKEN = .01            # Share of torn edges or folded cells a fill may have. Their nodes count as doubtful.
 
 def refine(grid,k,degree=3):
     """Spline grid with k intervals per original interval. Original nodes are kept."""
@@ -287,21 +288,29 @@ def classes(distance,slope):
     good = (distance<=1)&(slope<=SLOPE)
     return np.where(good,1,np.where(np.isfinite(distance),2,3)).astype(np.uint8)
 
-def fault(nodes,gap,wanted):
-    """Reason to withhold a fill that tears or folds the grid, or an empty string."""
-    for edge,length,free in ((np.diff(nodes,axis=0),wanted[0],gap[1:]|gap[:-1]),
-                             (np.diff(nodes,axis=1),wanted[1],gap[:,1:]|gap[:,:-1])):
-        length,edge = length[free],np.linalg.norm(edge,axis=-1)[free]
-        if np.any((edge<length/2)|(edge>2*length)):
-            return "edge"
-    touched = gap[:-1,:-1]|gap[1:,:-1]|gap[:-1,1:]|gap[1:,1:]
-    p,q,r,s = nodes[:-1,:-1],nodes[1:,:-1],nodes[:-1,1:],nodes[1:,1:]
+def damage(nodes,gap,wanted):
+    """Nodes where a fill tears or folds the grid, and the share of its edges and of its cells that do."""
+    out = np.zeros_like(gap)
+    bad = total = 0
+    for edge,length,p,q in ((np.diff(nodes,axis=0),wanted[0],np.s_[:-1],np.s_[1:]),
+                            (np.diff(nodes,axis=1),wanted[1],np.s_[:,:-1],np.s_[:,1:])):
+        edge,free = np.linalg.norm(edge,axis=-1),gap[p]|gap[q]
+        torn = ((edge<length/2)|(edge>2*length))&free
+        out[p] |= torn
+        out[q] |= torn
+        bad += torn.sum()
+        total += free.sum()
+    corners = (np.s_[:-1,:-1],np.s_[1:,:-1],np.s_[:-1,1:],np.s_[1:,1:])
+    touched = np.any([gap[c] for c in corners],0)
+    p,q,r,s = (nodes[c] for c in corners)
     smooth = np.cross((q+s-p-r)/2,(r+s-p-q)/2)
     smooth = np.stack([ndi.uniform_filter(smooth[...,i],3) for i in range(3)],-1)
+    folded = np.zeros_like(touched)
     for e,f in ((q-p,r-p),(r-s,q-s),(p-r,s-r),(s-q,p-q)):
-        if np.any(((np.cross(e,f)*smooth).sum(-1)<=0)&touched):
-            return "orientation"
-    return ""
+        folded |= ((np.cross(e,f)*smooth).sum(-1)<=0)&touched
+    for c in corners:
+        out[c] |= folded
+    return out,bad/total,folded.sum()/touched.sum()
 
 def fill(xyz,good,coords,volume,reach=REACH):
     """Fill one enclosed gap.
@@ -330,5 +339,7 @@ def fill(xyz,good,coords,volume,reach=REACH):
         return start[at],nothing,"trace off the prediction",scatter
     surface,k = follow(start,missing,scan,sheet,PULL*np.exp(-.5*(scatter/SPREAD)**2))
     nodes = place(surface,k,patch,missing)
-    kind = classes(support(scan,nodes,sheet),misalignment(scan,surface,k))[at]
-    return nodes[at],kind,fault(nodes,gap,spacing(patch,missing)),scatter
+    kind = classes(support(scan,nodes,sheet),misalignment(scan,surface,k))
+    broken,edges,cells = damage(nodes,gap,spacing(patch,missing))
+    kind[broken] = np.maximum(kind[broken],2)
+    return nodes[at],kind[at],"edge" if edges>BROKEN else "orientation" if cells>BROKEN else "",scatter

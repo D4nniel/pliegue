@@ -1,105 +1,109 @@
 # Pliegue
 
-**Small-gap proposals for Herculaneum surface grids**
+**Fill the holes in a papyrus trace without jumping to the next sheet**
 
-When a traced sheet has a small blank patch, the direction along a fold can be smoother than the direction across it. Pliegue estimates that direction from the surrounding 3D coordinates and uses it to interpolate XYZ. It gives a reviewer a separate candidate mesh, a mask of proposed nodes and a decision log. No GPU, ink labels or CT volume required.
+Automatic traces of the Herculaneum scrolls have holes where the tracer lost the sheet. Pliegue fills them in a tifxyz grid. Around each hole it reads the published surface prediction, measures how the whole stack of papyrus layers bends from one side to the other, and lays the missing nodes along that bend. Where one sheet is cracked or touches its neighbour, the layers above and below still show the way.
 
-The most useful change is small enough to miss. On five held-out meshes, following local curvature reduced mean coordinate error by **4.58%** compared with the same third-order solver without directionality. It lost on one mesh. The output is a starting point for checking a surface against CT. No letters were recovered in this experiment.
+The result is a new tifxyz with a support map like the one of VC3D, so a reviewer sees which nodes lie on a visible sheet. It needs no GPU, no training and no normal grids. Filling every hole of a published trace took 21 to 51 seconds on one core of a laptop, plus the download of 150 to 370 MB of prediction.
 
-**Review before applying.** A `mask.tif` exclusion now protects a gap from repair. After inspecting the preview, [export only the chosen gaps](#keep-only-reviewed-gaps) into a fresh copy. The program checks the source and preview before writing.
+![The scan drawn on four surfaces. VC3D leaves the sheet inside the hidden part. The guided fill shows the same fibres as the original trace.](sheets.jpg)
 
-**Which gaps should a reviewer check first?** Use `--defer 20` to leave roughly one in five candidate gaps blank. On four additional meshes, this flagged 10 of the 26 largest errors per the within-mesh cutoff, compared with 7 by area. The separate CT comparison was mixed. The isotropic control matched recorded intensity profiles slightly better on average. [Inspect the four scan views, results and failure cases](CT.md).
+Part of four published traces was hidden (dashed line) and filled again. The pictures show the scan on the original trace, on the result of VC3D's `--inpaint` and on the guided fill. PHerc0211 belongs to the blind test. On each of these surfaces, this is the gap where the two fills differ most. Here are the same gaps in an XY slice of the scan.
 
-![Mean coordinate error by surface and per-node errors in representative gaps](comparison.svg)
+![XY slices through the same four gaps. VC3D crosses to a neighbouring sheet in three of them.](slices.jpg)
+
+## Results
+
+| | Interpolation from the rim | VC3D `--inpaint` | Guided fill |
+| --- | ---: | ---: | ---: |
+| **59 published test gaps**, PHerc0814: error across the sheet, rms in voxels | 8.21 | 2.40 | **1.37** |
+| Nodes more than 4 voxels off | 45% | 7.4% | **2.3%** |
+| Gaps with an rms over 4 voxels | 54 | 5 | **0** |
+| **17 blind test gaps**, four other surfaces: error across the sheet, rms in voxels | 6.22 | 4.22 | **3.04** |
+| Nodes more than 4 voxels off | 35% | 16.6% | **10.3%** |
+| Gaps with an rms over 4 voxels | 13 | 5 | **4** |
+| **70 real holes** in three traces, 9,004 nodes: folded grid cells | | 225 | **1** |
+| Torn grid edges | | 462 | **30** |
+| **Data read** for the four gaps in PHerc0211 | | 2,170 MB | **73 MB** |
+
+The published gaps come from [VC3D pull request 2790](https://github.com/ScrollPrize/villa/pull/2790), which introduced this inpainting. They were used to develop the guided fill. The blind gaps were picked at random and [committed](https://github.com/D4nniel/pliegue/commit/e3ac0db) before it had filled any of them. The first column is step 1 [below](#how-it-works) on its own.
+
+**Where the gain comes from.** On easy gaps both fills are about equally good. The guided fill was closer in 41 of the 59 published gaps and in 9 of the 17 blind ones, and the median gap is nearly the same. The difference lies in the gaps where the sheet bends out of sight and VC3D settles on a neighbouring sheet. [This chart](wide.svg) shows every gap.
+
+**Where it loses.** On PHerc0306B VC3D was closer in five of six gaps, four times by less than 0.3 voxels and once by 1.8. In the one gap compared on PHerc0343 both were more than 5 voxels off. [WIDE_GAPS.md](WIDE_GAPS.md) has those slices, the tables for all 128 test gaps and the test protocol.
+
+### Real holes
+
+The picture shows the grid as a relief. For each of the three traces it takes the largest hole that both programs closed. White areas have no trace.
+
+![Relief of three real holes. The fills of VC3D are crumpled and folded over in places. The guided fills are smooth.](real_holes.jpg)
+
+Nobody knows the true surface there, so a smooth fill is no proof of a right one. A folded one is surely wrong.
 
 ## Try it
 
-Tested under CPython 3.12.1, NumPy 2.4.6, SciPy 1.17.1 and Pillow 12.2.0. In a fresh Python environment, from the repository root, run
+Tested with Python 3.12. This fills a public trace of PHerc0814.
 
 ```sh
 python -m pip install -r requirements.txt
-python data.py
-python -m unittest -v
-python pliegue.py inputs/test_500b trial
+scroll=https://vesuvius-challenge-open-data.s3.amazonaws.com/PHerc0814
+mesh=segments/20250925161630-auto_grown_20250925161630635/mesh/20250925161630-on-20250804134230-9.362um.tifxyz
+curl --create-dirs --output-dir trace --remote-name-all "$scroll/$mesh/{x.tif,y.tif,z.tif,meta.json}"
+python pliegue.py trace filled --prediction $scroll/representations/predictions/surfaces/20250804134230-surface-20260413222639-surface-m7-L0-th0.2.zarr
 ```
 
-By default, `data.py` retrieves eight coordinate grids and their metadata from the public Vesuvius Challenge bucket. The 32 files total about 8.8 MB. The script checks them against the included digest manifest. The main experiment then runs offline. For a local grid, skip the download and replace `inputs/test_500b` with the source directory. The real-data test requires the eight inputs. [Optional follow-up tests](CT.md) use additional public data.
+It reads 273 MB of the prediction, keeps them in `~/.cache/pliegue` for the next run, and prints `(21, 18, 2580)`: 21 holes, 18 filled, 2,580 new nodes. For another trace, pass the surface prediction of the scan it was traced on. A local OME-Zarr folder works too.
 
-The destination must be new and outside the input. On the example, 58 of 65 enclosed holes get proposals covering 658 nodes. The example produces four outputs.
-
-| File | Purpose |
+| Output | |
 | --- | --- |
-| `trial/surface.tifxyz/` | A separate coordinate triplet with updated bounds and a fresh identifier. Known XYZ values are checked after a disk round trip. |
-| `trial/proposed.tif` | White marks proposed nodes. Use this to exclude interpolated values from reference labels. |
-| `trial/proposals.json` | Zero-based gap ID, top-left bounding box coordinates, number of nodes, decision and, where available, local tensor and support count. |
-| `trial/review.json` | Local fingerprints of source and preview geometry, mode and any selected IDs. |
+| `filled/surface.tifxyz/` | The filled grid. Original nodes keep their exact coordinates. VC3D's command line reads it. |
+| `filled/surface.tifxyz/inpaint_support.tif` | How well the prediction backs each new node, see below. |
+| `filled/proposals.json` | One record per hole with its place, size, decision and `review_rank`, most doubtful first. |
+| `filled/proposed.tif` | Mask of the new nodes. |
+| `filled/review.json` | Fingerprints that let you keep only the holes you approve. |
 
-For a second copy with a review queue, run `python pliegue.py inputs/test_500b checked --defer 20`. This holds back 12 of the 58 candidates, leaving 46 proposals covering 470 nodes. Sort the JSON by ascending `review_rank`. Rank 1 has the largest disagreement with a harmonic fill. A `deferred` gap stays empty in the exported surface and black in the proposal mask. The default deferral is zero.
+`--defer 20` leaves the most doubtful fifth of the holes open. After a look at the result, `python pliegue.py trace chosen --prediction … --review filled --keep 0 4 7` writes a copy with only those holes filled.
 
-## Keep only reviewed gaps
+## How far to trust a fill
 
-Suppose you inspect the [cross-sections for gaps 6 and 14](CT.md) on `test_500b` and want to isolate them in a second copy. Use the original input and the preview from the first command above.
+The support map uses the codes of VC3D. The last two columns check it against the scan itself, which the guided fill never reads: brightness at the surface minus the brightness six voxels above and below it. On papyrus this contrast is high.
 
-```sh
-python pliegue.py inputs/test_500b selected --review trial --keep 6 14
-```
+| Code | Meaning | Test gaps | Real holes |
+| --- | --- | ---: | ---: |
+| 1 | On a predicted sheet and parallel to it | 10.0 | 7.6 |
+| 2 | Doubtful | 2.5 | 3.6 |
+| 3 | No predicted sheet within four voxels | 0.4 | −3.7 |
+| | Original trace | 11.0 | |
 
-This example exports just 20 proposed nodes in two gaps. All other holes remain empty. It demonstrates selection only. The true geometry in these holes is unknown. Always inspect neighboring slices as well as the marked position. Use `gap_id` from the log, since a review rank changes with the queue.
+Real holes are harder than test gaps, because the tracer stopped there for a reason. In the three traces only 18% of the new nodes got code 1, against 84% in the test gaps. Treat the others as a guess that keeps the grid whole, and leave them out of training labels.
 
-The program recomputes the proposals from the input. The geometry fingerprints include shape, coordinates, grid scale and excluded vertices. A changed preview, different source geometry, duplicate ID, skipped gap or deferred ID stops the export before the destination is created. Keep the preview files together. The check detects stale local data and does not authenticate files from third parties.
+## How it works
 
-## Supported inputs
+1. **Start.** Interpolate the hole from its rim, more stiffly along the fold than across it.
+2. **Look.** Sample the prediction along the normals of that surface, one column per grid point.
+3. **Follow the stack.** Between neighbouring columns, measure how far all visible layers shift together. Integrate these slopes over the hole with the rim fixed and move the surface. Repeat on a finer grid.
+4. **Attach.** Pull the surface gently towards the predicted sheet it now runs along, at the distance the trace itself keeps from that sheet around the hole. Published traces often run a few voxels beside the prediction.
+5. **Space the nodes.** Slide them within the surface until edge lengths and angles continue those around the hole.
 
-Use single-frame Float32 x.tif, y.tif and z.tif with matching dimensions, finite nonnegative coordinates, a missing value of (-1,-1,-1) and standard seg metadata in meta.json. The reader is limited to four million nodes per plane.
+[guided.py](guided.py) has all of it in about 350 lines of NumPy and SciPy. [volume.py](volume.py) reads the prediction, a uint8 Zarr v2 array, from a folder or over HTTPS.
 
-If an optional `mask.tif` is present, use a single grayscale TIFF plane with 1, 8 or 16 unsigned bits per pixel, zero for black, top-left orientation and at most 32 million pixels. Its dimensions must be integer multiples of the coordinate grid along each axis. Following the [public reader's mask convention](https://github.com/ScrollPrize/villa/blob/main/vc_reader/src/cpp/tifxyz/tifxyz.cpp), any zero in the corresponding block excludes that vertex. Pliegue conservatively skips the entire connected gap if it contains even one excluded vertex. A mask that excludes every blank can therefore prevent all fills. Unsupported masks stop the export.
+## Limits
 
-The source stays untouched. In the output copy, excluded coordinates become (-1,-1,-1). If a source mask was present, the copy includes a grid-resolution exclusion mask. The separate `proposed.tif` marks only the new coordinates. The export refreshes bounds and drops any stale area estimate. Other metadata may come from the source. Do not share local output directories without reviewing their contents. Textures and labels are not copied. The tests exercise generated masks and separate public grids. There has been no interactive VC3D test.
+- It fills closed holes and does not extend the outer edge of a trace.
+- It was tested on scans at 9.4 and 8.6 µm with the m7 predictions at full resolution. Its distances are in voxels, so other resolutions need tuning.
+- It leaves a hole open if the trace around it does not follow the predicted sheets, or if more than 1% of the edges or cells of the fill would be torn or folded. The reason is in `proposals.json`.
+- Where the papyrus is crumpled the prediction breaks up, and the fill can drift off a sheet that is still visible.
+- The references are published automatic traces. Some cut straight across places where the scan shows the sheet going elsewhere.
+- Nothing here has been tested for its effect on ink detection.
 
-## How the direction is chosen
+## More
 
-1. Find enclosed missing components using eight neighbours. This leaves diagonal cracks connected to the exterior untouched. Skip gaps larger than 64 nodes or spanning more than 16 grid positions along either axis.
-2. Use complete 3×3 stencils within seven grid cells of the gap bounding box. Estimate the second differences of each of X, Y and Z in grid coordinates. Sum the three 2×2 Hessian products H Hᵀ over these stencils.
-3. Use the low-curvature eigenvector as the stronger smoothing direction. Its weight is the square root of the stabilized eigenvalue ratio, capped at six. Use an isotropic stencil when fewer than 12 complete patches remain.
-4. Discretize the negative directional Laplacian with that constant tensor. Compose the stencil three times. Solve the small linear system for the masked nodes with the surrounding coordinates fixed. Setting the tensor to the identity gives the triharmonic control.
-5. Leave the gap blank without a complete collar or if new edges are outside 0.5–2 times the local median length. Check both triangulations of every affected cell for reversals relative to the surrounding median orientation. Every prediction uses the original observations only.
+- [WIDE_GAPS.md](WIDE_GAPS.md): how the guided fill was measured, with all tables and commands.
+- [SMALL_GAPS.md](SMALL_GAPS.md): filling small holes without a prediction, input formats and masks. This is what `pliegue.py` does without `--prediction`.
+- [CT.md](CT.md): an older comparison of the small fills with scan profiles.
 
-The checks reject some implausible proposals. They cannot establish that a patch follows the correct winding. Do not apply this to open edges, tears, widely separated traces or ambiguous sheet contacts without inspecting the underlying scan.
+## Credits
 
-## Reproduce the comparison
+The code and documentation use the [MIT license](LICENSE). Data from G. Angelotti et al., [Vesuvius Challenge – CT Scans of Herculaneum Papyri](https://scrollprize.org/data). The figures and measurement tables derive from it and are shared under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), like the original data. The published test gaps and the inpainting compared here are the work of the VC3D contributors, above all of daskaersan in pull request 2790.
 
-```sh
-python measure.py dev
-python measure.py test
-python control.py
-python figure.py
-```
-
-The fixed seed is 1220. The development set uses PHerc0500P2, PHerc0211 and PHerc0139. The five test grids were held out during method selection. One is a second mesh from PHerc0500P2. Excluding that scroll, the remaining four test meshes give mean errors of 0.945 versus 0.999 for the isotropic third-order control.
-
-We transferred the shapes of enclosed holes in the development PHerc0500P2 grid onto intact areas. Each test grid contributed 64 locations with separated centers. The test hid 4,020 nodes in all. Each hidden triplet was replaced with NaNs before fitting. The recorded surface is a reference for interpolation, not independent anatomical ground truth. The gaps come from intact regions and may be easier to fill than naturally missing patches.
-
-For each patch, the primary measurement is mean Euclidean error in the original volume's voxel coordinates. The table gives equal weight to each patch. All 320 are counted, including nine that would be withheld by the geometry checks. Voxel sizes vary by volume, so the pooled means are not physical distances. The SVG shows the upper median patch per mesh, sorted by the paired difference from the triharmonic control.
-
-| Method | Mean XYZ error | Median patch error | Mean absolute normal error | Patches with smaller XYZ error using Pliegue |
-| --- | ---: | ---: | ---: | ---: |
-| Harmonic | 2.516 | 1.294 | 1.932 | 276 / 320 |
-| Biharmonic | 1.252 | 0.607 | 0.872 | 225 / 320 |
-| Triharmonic | 1.142 | 0.497 | 0.774 | 176 / 320 |
-| Pliegue | 1.090 | 0.478 | 0.751 | — |
-
-Normal error is the absolute projection of the residual onto the recorded surface normal from centered grid differences, computed only after prediction. The included CSV files contain unrounded patch measurements, tensor entries and the geometry decision. For the 311 patches passing the checks, the means were 0.766 for Pliegue and 0.796 for triharmonic.
-
-**Where it loses.** On PHerc0009B, the mean was 0.498 versus 0.494 for triharmonic. On PHerc0306B the biharmonic control was better. The largest regression against triharmonic was test_500b patch 0, rejected by the edge check. Among retained patches, test_343 patch 26 scored 3.832 versus 2.771. A reviewer should be able to inspect or discard each patch. With only five test meshes and correlated sites, these results do not establish an advantage for every scroll.
-
-**A second comparison.** [VC3D's surface inpainting implementation](https://github.com/ScrollPrize/villa/blob/728f25be9a/volume-cartographer/core/src/InpaintSurface.cpp) starts with a harmonic estimate and optimizes spacing and straightness. The optional control.py independently fits those two penalties using a two-cell margin, median observed edge spacing and SciPy least squares. Its mean was 2.859 voxels across the 320 masks. This is a proxy for a geometric objective. We did not run the Ceres implementation or benchmark VC3D itself.
-
-**Natural holes.** Across all eight grids the tool found 125 enclosed holes and proposed 1,275 nodes in 107 holes on the two PHerc0500P2 grids. The other grids contained one enclosed gap in total, which failed the support test. The tests confirm that every originally observed coordinate was retained. The true positions inside real holes are unknown. There is no claim of improved ink detection, newly read text or compatibility testing inside the VC3D user interface.
-
-## Credits and scope
-
-The original software and accompanying documentation use the [MIT license](LICENSE). Input data and derived measurement artifacts are separate.
-
-Data from G. Angelotti et al., [Vesuvius Challenge – CT Scans of Herculaneum Papyri](https://scrollprize.org/data), Vesuvius Challenge. Source grids are identified by their object paths in [data.py](data.py) and hashes in [inputs.lock.json](inputs.lock.json) and [extra.lock.json](extra.lock.json). The [public data license](https://creativecommons.org/licenses/by-nc/4.0/) applies to the original data. Both charts and all derived measurement tables are shared under CC BY-NC 4.0. No original TIFF planes, CT blocks or reconstructed meshes are included.
-
-OpenAI Codex designed and implemented the method, ran the comparisons and prepared this documentation. All comparisons were written by the same assistant. The program itself uses deterministic numerical calculations. The work is independent of Scroll Prize and its maintainers.
+Claude Code by Anthropic designed and implemented the guided fill, ran its comparisons and wrote this page. OpenAI Codex did the same for the earlier fill of small gaps. The program itself is a deterministic calculation. This work is independent of Scroll Prize, Inc.

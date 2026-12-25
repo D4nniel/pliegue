@@ -47,7 +47,7 @@ After estimating XYZ, compute the reference normal at each node by centered diff
 | test_500b | 4.288 | 2.167 | 2.041 | 1.906 | 1 / 5 |
 | [Mean](ct.csv) | 10.977 | 7.025 | 6.770 | 6.834 | 10 / 25 |
 
-Triharmonic had the lowest average profile error. Pliegue's mean was about 0.95% higher. The 4.58% geometric gain in the [main experiment](README.md) does not imply a better CT profile, accurate winding identification, or ink recovery.
+Triharmonic had the lowest average profile error. Pliegue's mean was about 0.95% higher. The 4.58% geometric gain in the [main experiment](SMALL_GAPS.md) does not imply a better CT profile, accurate winding identification, or ink recovery.
 
 ## Reproduce
 

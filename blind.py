@@ -4,16 +4,16 @@
 guided.py (commit 9cb4577). It showed that many public traces run a few voxels off the
 prediction, which that version could not handle. The method was changed, so these gaps
 count as development data since.
-`second` is the blind test of the changed version, in three scrolls that had not been used
-before and in another surface of PHerc0500P2. It was picked and committed before that
-version had filled any of its gaps.
+`second` is the blind test of the changed version, in three more scrolls and in another
+surface of PHerc0500P2. It was picked and committed before that version had filled any of
+its gaps. The older test of small gaps used some of the same surfaces, the guided fill did not.
 
 With a fixed seed, `pick` goes through the published surfaces of each scroll in random
 order and keeps the first random window of 120 x 120 nodes, or the full height of a
 narrower surface, with room for six discs, or for fewer if no surface has room for six.
 blind.json records the choice. `make` rebuilds the windows from the public bucket.
 
-VC3D reads up to 1.4 GB of normal grids per gap here. `vc3d` in blind.json is how many gaps,
+VC3D reads up to 1.3 GB of normal grids per gap here. `vc3d` in blind.json is how many gaps,
 in the recorded order, are filled with VC3D as well. It was set from the size of the grids,
 before filling any gap, to stay within a fixed download allowance.
 """
