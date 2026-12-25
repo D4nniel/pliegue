@@ -48,3 +48,6 @@
 !real_holes.jpg
 !WIDE_GAPS.md
 !SMALL_GAPS.md
+!neighbours.py
+!test_neighbours.py
+!windings.py

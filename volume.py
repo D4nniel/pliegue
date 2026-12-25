@@ -107,6 +107,25 @@ class Volume:
         flat = self.decode(raw,int(self.chunk.prod())) if self.decode else np.frombuffer(raw,np.uint8)
         return flat.reshape(self.chunk)
 
+    def nearest(self,xyz):
+        """Value of the voxel nearest to each XYZ, read chunk by chunk. Zero outside the volume."""
+        voxel = np.rint(xyz[...,::-1].reshape(-1,3)).astype(np.int32)
+        out = np.zeros(len(voxel),np.uint8)
+        inside = np.flatnonzero(((voxel>=0)&(voxel<self.shape)).all(1))
+        chunk = voxel[inside]//self.chunk
+        grid = -(-self.shape//self.chunk)
+        key = np.ravel_multi_index(tuple(chunk.T),tuple(grid))
+        order = np.argsort(key,kind="stable")
+        inside,key = inside[order],key[order]
+        first = np.flatnonzero(np.r_[True,np.diff(key)>0]) if len(key) else []
+        keys = [tuple(int(v) for v in np.unravel_index(key[i],tuple(grid))) for i in first]
+        self.fetch(keys)
+        for where,k in zip(np.split(inside,first[1:]),keys):
+            data = self.read(k)
+            if data is not None:
+                out[where] = data[tuple((voxel[where]-np.array(k)*self.chunk).T)]
+        return out.reshape(xyz.shape[:-1])
+
 class Unusable(ValueError):
     """The message is the reason to leave a gap open."""
 
