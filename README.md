@@ -14,7 +14,7 @@ Part of four published traces was hidden (dashed line) and filled again. The pic
 
 ## Results
 
-| | Interpolation from the rim | VC3D `--inpaint` | Guided fill |
+| | Interpolation from the rim | VC3D | Guided fill |
 | --- | ---: | ---: | ---: |
 | **59 published test gaps**, PHerc0814: error across the sheet, rms in voxels | 8.21 | 2.40 | **1.37** |
 | Nodes more than 4 voxels off | 45% | 7.4% | **2.3%** |
@@ -26,7 +26,7 @@ Part of four published traces was hidden (dashed line) and filled again. The pic
 | Torn grid edges | | 462 | **30** |
 | **Data read** for the four gaps in PHerc0211 | | 2,170 MB | **73 MB** |
 
-The published gaps come from [VC3D pull request 2790](https://github.com/ScrollPrize/villa/pull/2790), which introduced this inpainting. They were used to develop the guided fill. The blind gaps were picked at random and [committed](https://github.com/D4nniel/pliegue/commit/e3ac0db) before it had filled any of them. The first column is step 1 [below](#how-it-works) on its own.
+The published gaps come from [VC3D pull request 2790](https://github.com/ScrollPrize/villa/pull/2790), which improved the inpainting of VC3D. They were used to develop the guided fill. The blind gaps were picked at random and [committed](https://github.com/D4nniel/pliegue/commit/e3ac0db) before it had filled any of them. The first column is step 1 [below](#how-it-works) on its own.
 
 **Where the gain comes from.** On easy gaps both fills are about equally good. The guided fill was closer in 41 of the 59 published gaps and in 9 of the 17 blind ones, and the median gap is nearly the same. The difference lies in the gaps where the sheet bends out of sight and VC3D settles on a neighbouring sheet. [This chart](wide.svg) shows every gap.
 
