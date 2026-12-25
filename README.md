@@ -1,8 +1,12 @@
 # Pliegue
 
-**Fill the holes in a papyrus trace without jumping to the next sheet**
+**Fill the holes in a papyrus trace, and find the windings next to it**
 
-Automatic traces of the Herculaneum scrolls have holes where the tracer lost the sheet. Pliegue fills them in a tifxyz grid. Around each hole it reads the published surface prediction, measures how the whole stack of papyrus layers bends from one side to the other, and lays the missing nodes along that bend. Where one sheet is cracked or touches its neighbour, the layers above and below still show the way.
+Pliegue works on traces of the Herculaneum scrolls in tifxyz format. This page is about filling their holes. A second program [finds the windings next to a trace](NEIGHBOURS.md), up to three on each side. Both follow the whole stack of papyrus layers in the published surface prediction instead of a single sheet.
+
+## Filling holes
+
+Automatic traces have holes where the tracer lost the sheet. Pliegue fills them in the grid without jumping to the next sheet. Around each hole it reads the published surface prediction, measures how the whole stack of papyrus layers bends from one side to the other, and lays the missing nodes along that bend. Where one sheet is cracked or touches its neighbour, the layers above and below still show the way.
 
 The result is a new tifxyz with a support map like the one of VC3D, so a reviewer sees which nodes lie on a visible sheet. It needs no GPU, no training and no normal grids. Filling every hole of a published trace took 21 to 51 seconds on one core of a laptop, plus the download of 150 to 370 MB of prediction.
 
@@ -100,6 +104,7 @@ Real holes are harder than test gaps, because the tracer stopped there for a rea
 
 ## More
 
+- [NEIGHBOURS.md](NEIGHBOURS.md): finding the windings next to a trace.
 - [WIDE_GAPS.md](WIDE_GAPS.md): how the guided fill was measured, with all tables and commands.
 - [SMALL_GAPS.md](SMALL_GAPS.md): filling small holes without a prediction, input formats and masks. This is what `pliegue.py` does without `--prediction`.
 - [CT.md](CT.md): an older comparison of the small fills with scan profiles.
@@ -108,4 +113,4 @@ Real holes are harder than test gaps, because the tracer stopped there for a rea
 
 The code and documentation use the [MIT license](LICENSE). Data from G. Angelotti et al., [Vesuvius Challenge – CT Scans of Herculaneum Papyri](https://scrollprize.org/data). The figures and measurement tables derive from it and are shared under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), like the original data. The published test gaps and the inpainting compared here are the work of the VC3D contributors, above all of daskaersan in pull request 2790.
 
-Claude Code by Anthropic designed and implemented the guided fill, ran its comparisons and wrote this page. OpenAI Codex did the same for the earlier fill of small gaps. The program itself is a deterministic calculation. This work is independent of Scroll Prize, Inc.
+Claude Code by Anthropic designed and implemented the guided fill and the search for neighbouring windings, ran their tests and wrote these pages. OpenAI Codex did the same for the earlier fill of small gaps. The programs themselves are deterministic calculations. This work is independent of Scroll Prize, Inc.
