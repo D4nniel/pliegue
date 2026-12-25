@@ -27,3 +27,9 @@
 !extra.csv
 !extra_review.csv
 !extra.lock.json
+!guided.py
+!volume.py
+!blind.py
+!blind.json
+!wide.py
+!test_guided.py

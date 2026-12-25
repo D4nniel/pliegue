@@ -1,8 +1,13 @@
-"""Local, geometry-only interpolator for small enclosed gaps in a tifxyz grid."""
+"""Propose fills for the enclosed gaps of a tifxyz grid in a separate copy.
+
+Without a scan, small gaps are interpolated from the surrounding geometry. With a surface
+prediction, gaps of any size follow its layers, see guided.py.
+"""
 from pathlib import Path
 import json
 import argparse
 import hashlib
+import sys
 from uuid import uuid4
 import numpy as np
 from PIL import Image
@@ -169,12 +174,45 @@ def spread(xyz,coords,proposal):
     return float(np.sqrt(np.mean(np.sum((proposal-linear)**2,axis=1))))
 
 def rank(jobs):
-    """Largest disagreement first, breaking ties in original component order."""
+    """Largest doubt or disagreement first, breaking ties in original component order."""
     return sorted((i for i,j in enumerate(jobs) if j['status']=='proposed'),
-                  key=lambda i:-jobs[i]['spread'])
+                  key=lambda i:-jobs[i].get('doubt',jobs[i].get('spread')))
 
-def repair(xyz,good,defer=0,locked=None):
-    """Generate proposals from the original observation mask only."""
+def interpolate(xyz,good,coords,job):
+    """Fill one small gap from its surroundings. Returns None if it is withheld."""
+    result = predict(xyz,good,coords)
+    if result is None:
+        job["status"] = "size or support"
+        return None
+    est,tensor,count = result
+    est = est.astype(np.float32)
+    reason = veto(xyz,good,coords,est)
+    job.update(status=reason or "proposed",patches=count,tensor=tensor.tolist())
+    if reason:
+        return None
+    job["spread"] = spread(xyz,coords,est)
+    return est,None
+
+def follow_layers(xyz,good,coords,job,volume):
+    """Fill one gap along the layers of a surface prediction. Returns None if it is withheld."""
+    from guided import fill
+    est,kind,reason,rim = fill(xyz,good,coords,volume)
+    est = est.astype(np.float32)
+    if not reason and not (np.isfinite(est).all() and np.all(est>=0)):
+        reason = "invalid"
+    job.update(status=reason or "proposed",rim_on_prediction=rim)
+    if reason:
+        return None
+    # Nodes on a sheet and parallel to it, doubtful nodes, nodes with no sheet nearby.
+    job["classes"] = np.bincount(kind,minlength=4)[1:].tolist()
+    job["doubt"] = float((kind>1).mean())
+    return est,kind
+
+def repair(xyz,good,defer=0,locked=None,volume=None,support=None):
+    """Generate proposals from the original observation mask only.
+
+    With a `volume`, `support` receives the class of every proposed node.
+    """
     if not isinstance(defer,int) or not 0<=defer<=100:
         raise ValueError("Use an integer percentage from 0 to 100")
     if locked is not None and (locked.shape!=good.shape or locked.dtype!=bool or np.any(locked & good)):
@@ -191,17 +229,14 @@ def repair(xyz,good,defer=0,locked=None):
         if locked is not None and locked[tuple(coords.T)].any():
             job["status"] = "protected"
             continue
-        result = predict(xyz,good,coords)
-        if result is None:
-            job["status"] = "size or support"
-            continue
-        est,tensor,count = result
-        est = est.astype(np.float32)
-        reason = veto(xyz,good,coords,est)
-        job.update(status=reason or "proposed",patches=count,tensor=tensor.tolist())
-        if not reason:
-            job["spread"] = spread(xyz,coords,est)
-            accepted[len(log)-1] = coords,est
+        if volume is None:
+            result = interpolate(xyz,good,coords,job)
+        else:
+            if sys.stderr.isatty():
+                print(f"Gap {len(log)-1}: {len(coords)} nodes",file=sys.stderr)
+            result = follow_layers(xyz,good,coords,job,volume)
+        if result is not None:
+            accepted[len(log)-1] = coords,*result
     priority = rank(log)
     reserve = (defer*len(priority)+99)//100
     for n,i in enumerate(priority,1):
@@ -209,8 +244,10 @@ def repair(xyz,good,defer=0,locked=None):
         if n<=reserve:
             log[i]["status"] = "deferred"
         else:
-            coords,est = accepted[i]
+            coords,est,kind = accepted[i]
             out[tuple(coords.T)] = est
+            if support is not None:
+                support[tuple(coords.T)] = kind
     return out,log
 
 def fingerprint(xyz,locked,scale):
@@ -221,7 +258,7 @@ def fingerprint(xyz,locked,scale):
         h.update(locked.tobytes())
     return h.hexdigest()
 
-def select_review(review,keep,xyz,good,meta,locked,out,log):
+def select_review(review,keep,xyz,good,meta,locked,out,log,prediction=None):
     """Replay selected geometry only if it matches the previously exported copy."""
     if not keep or any(type(i)!=int for i in keep) or len(set(keep))!=len(keep):
         raise ValueError("Supply distinct integer gap IDs")
@@ -230,7 +267,7 @@ def select_review(review,keep,xyz,good,meta,locked,out,log):
     previous = json.loads((folder/"proposals.json").read_text(encoding="utf8"))
     expected = fingerprint(xyz,locked,meta.get("scale"))
     if (report.get("source")!=expected or report.get("mode")!="preview" or
-        len(previous)!=len(log)):
+        report.get("prediction")!=prediction or len(previous)!=len(log)):
         raise ValueError("Review and source do not match")
     seen,valid,info,prior = read_surface(folder/"surface.tifxyz")
     if (fingerprint(seen,prior,info.get("scale"))!=report.get("candidate") or
@@ -249,16 +286,18 @@ def select_review(review,keep,xyz,good,meta,locked,out,log):
             out[target] = -1
             log[i]["status"] = "unselected"
 
-def export(source,dest,defer=0,*,review=None,keep=None):
+def export(source,dest,defer=0,*,review=None,keep=None,volume=None):
     source,dest = Path(source).resolve(),Path(dest).resolve()
     if dest.is_relative_to(source) or dest.exists():
         raise ValueError("Use a new directory outside the source")
     if (review is None)!=(keep is None) or (review is not None and defer!=0):
         raise ValueError("Use --review and --keep together, separately from --defer")
     xyz,good,meta,locked = read_surface(source)
-    out,log = repair(xyz,good,defer,locked)
+    prediction = volume and volume.name
+    support = None if volume is None else np.zeros(good.shape,np.uint8)
+    out,log = repair(xyz,good,defer,locked,volume,support)
     if review is not None:
-        select_review(review,keep,xyz,good,meta,locked,out,log)
+        select_review(review,keep,xyz,good,meta,locked,out,log,prediction)
     valid = out[...,0] >= 0
     meta.pop("area",None)
     meta = dict(meta,uuid="proposal-"+uuid4().hex,
@@ -270,6 +309,10 @@ def export(source,dest,defer=0,*,review=None,keep=None):
         Image.fromarray(out[...,i]).save(mesh/(axis+".tif"),compression="raw")
     if locked is not None:
         Image.fromarray((~locked).astype(np.uint8)*255).save(mesh/"mask.tif",compression="raw")
+    if support is not None:
+        # Same name and codes as the channel written by VC3D: 0 is an original or empty node.
+        support[~valid] = 0
+        Image.fromarray(support).save(mesh/"inpaint_support.tif",compression="raw")
     (mesh/"meta.json").write_text(json.dumps(meta,indent=2)+"\n",encoding="utf8")
     restored,observed,_,check = read_surface(mesh)
     if (not np.array_equal(restored,out) or not np.array_equal(restored[good],xyz[good]) or
@@ -279,18 +322,25 @@ def export(source,dest,defer=0,*,review=None,keep=None):
     (dest/"proposals.json").write_text(json.dumps(log,indent=2)+"\n",encoding="utf8")
     record = dict(mode="preview" if review is None else "selection",keep=keep,
                   source=fingerprint(xyz,locked,meta.get("scale")),
-                  candidate=fingerprint(out,locked,meta.get("scale")))
+                  candidate=fingerprint(out,locked,meta.get("scale")),prediction=prediction)
     (dest/"review.json").write_text(json.dumps(record,indent=2)+"\n",encoding="utf8")
     return len(log),sum(r["status"]=="proposed" for r in log),int((valid & ~good).sum())
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Propose small gap fills in a new tifxyz copy.")
+    parser = argparse.ArgumentParser(description="Propose gap fills in a new tifxyz copy.")
     parser.add_argument("source",type=Path)
     parser.add_argument("destination",type=Path)
+    parser.add_argument("--prediction",help="Surface prediction in the frame of the mesh, an OME-Zarr folder "
+                        "or https address. Its layers guide the fill of every gap")
+    parser.add_argument("--cache",type=Path,help="Where to keep the downloaded parts of the prediction")
     parser.add_argument("--defer",type=int,default=0,
-                        help="Leave this percentage of proposals blank for review, largest spread first")
+                        help="Leave this percentage of proposals blank for review, most doubtful first")
     parser.add_argument("--review",type=Path,help="Previously exported preview folder")
     parser.add_argument("--keep",type=int,nargs="+",help="Only retain these reviewed gap_id values")
     args = parser.parse_args()
+    volume = None
+    if args.prediction:
+        from volume import Volume
+        volume = Volume(args.prediction,args.cache)
     print("Gaps, proposals, proposed coordinates:",export(args.source,args.destination,args.defer,
-          review=args.review,keep=args.keep))
+          review=args.review,keep=args.keep,volume=volume))

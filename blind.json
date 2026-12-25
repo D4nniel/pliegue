@@ -1,0 +1,205 @@
+{
+ "PHerc0139": {
+  "surface": "PHerc0139/segments/20260215000000-w024_2026021572/mesh/20260215000000-on-20250728140407-9.362um.tifxyz",
+  "among": 38,
+  "window": [
+   94,
+   179,
+   120
+  ],
+  "centres": [
+   [
+    46,
+    56
+   ],
+   [
+    83,
+    75
+   ],
+   [
+    19,
+    20
+   ],
+   [
+    78,
+    39
+   ],
+   [
+    17,
+    70
+   ],
+   [
+    52,
+    90
+   ]
+  ],
+  "sha256": {
+   "x.tif": "cf7d87d0e0eed753743fe7c500821c482bc8216c6ff2676270dd40b609c1cc6d",
+   "y.tif": "31a5ea67f1b960e699f9b0af30b008aede5ebcfa9cff4aefcd56eaa238c48197",
+   "z.tif": "1eeb247d5e08e15651b560281415aa96aa4d123a018b66b1ab0f3a798a1d2f08",
+   "meta.json": "7a04f5a998cedbbb497c9e8a51ed5855040831ed3ae4a2407435d997aef0fea6"
+  },
+  "prediction": "PHerc0139/representations/predictions/surfaces/20250728140407-surface-20260413222639-surface-m7-L0-th0.2.zarr",
+  "vc3d": 6
+ },
+ "PHerc0500P2": {
+  "surface": "PHerc0500P2/segments/20250825181934-3/mesh/20250825181934-on-20250820143440-9.362um.tifxyz",
+  "among": 33,
+  "window": [
+   100,
+   30,
+   120
+  ],
+  "centres": [
+   [
+    50,
+    31
+   ],
+   [
+    70,
+    68
+   ],
+   [
+    17,
+    62
+   ],
+   [
+    98,
+    50
+   ],
+   [
+    100,
+    83
+   ],
+   [
+    89,
+    17
+   ]
+  ],
+  "sha256": {
+   "x.tif": "85d73afc8ae226112dc5f91efca2d91f02ea510c8b0cae771c5256ee8b56ca9c",
+   "y.tif": "bb815fdc51566ea746fdcba12cda6f3db9c3548375dd123798bcf153110a8ab9",
+   "z.tif": "30a69e7f644cc26125b9f5bff919a9fd6acf599a9f1ae398dcfbde407e5c01e2",
+   "meta.json": "f3406b0b1ecb7644c626f9f6bc04904585e4df23f7936059507b2a3b8e23002c"
+  },
+  "prediction": "PHerc0500P2/representations/predictions/surfaces/20250820143440-surface-20260413222639-surface-m7-L0-th0.2.zarr",
+  "vc3d": 6
+ },
+ "PHerc0800": {
+  "surface": "PHerc0800/segments/20251028222030-auto_grown_20251028222030940/mesh/20251028222030-on-20250521135224-8.64um.tifxyz",
+  "among": 5,
+  "window": [
+   3,
+   5,
+   120
+  ],
+  "centres": [
+   [
+    75,
+    72
+   ],
+   [
+    43,
+    67
+   ],
+   [
+    64,
+    39
+   ]
+  ],
+  "sha256": {
+   "x.tif": "4d76b0c52c98dfc85c0a242af02ec9e6b923c462f99158771fb3ffd6778d2209",
+   "y.tif": "bf68dadf590e676266493e544ae1e5336310a0b8be6a63be3ff233e4a03e2c0c",
+   "z.tif": "11dd2d78632ba5fabf23d3d917904e4e3af5f740a1079ce63d659c49c12e896d",
+   "meta.json": "f7c101ec939bc37cc888e3c4990e85cac4fbfebeba51b2c18b0ded523b1138ef"
+  },
+  "prediction": "PHerc0800/representations/predictions/surfaces/20250521135224-surface-20260413222639-surface-m7-L0-th0.2.zarr",
+  "vc3d": 1
+ },
+ "PHerc0841": {
+  "surface": "PHerc0841/segments/20260221022814-auto_grown_20260220174252405/mesh/20260221022814-on-20250821151531-9.366um.tifxyz",
+  "among": 3,
+  "window": [
+   43,
+   95,
+   120
+  ],
+  "centres": [
+   [
+    80,
+    18
+   ],
+   [
+    50,
+    92
+   ],
+   [
+    82,
+    72
+   ],
+   [
+    32,
+    56
+   ],
+   [
+    17,
+    23
+   ],
+   [
+    18,
+    93
+   ]
+  ],
+  "sha256": {
+   "x.tif": "912895f58e1572f2b3ee43704e71f1b2e055af7b70f2d904168182a7e7b68e97",
+   "y.tif": "49db4ef0e1fd68b107f12b940840afddbeb367fde1bffdbce99488fd84d86df0",
+   "z.tif": "5fcf84a80ba590b3ab218da5aeb7780e4da8763cf45f4c9f7dee73bbfc6a1cb2",
+   "meta.json": "b597fd8d7b08acc38c8ef1bb78d8596fa4b2797610e0923b499932d23d6c8bc0"
+  },
+  "prediction": "PHerc0841/representations/predictions/surfaces/20250821151531-surface-20260413222639-surface-m7-L0-th0.2.zarr",
+  "vc3d": 3
+ },
+ "PHerc1447": {
+  "surface": "PHerc1447/segments/20260928183144-w060/mesh/20260928183144-on-20250521151220-8.64um.tifxyz",
+  "among": 18,
+  "window": [
+   52,
+   231,
+   120
+  ],
+  "centres": [
+   [
+    74,
+    99
+   ],
+   [
+    95,
+    70
+   ],
+   [
+    26,
+    63
+   ],
+   [
+    20,
+    26
+   ],
+   [
+    63,
+    68
+   ],
+   [
+    96,
+    33
+   ]
+  ],
+  "sha256": {
+   "x.tif": "95236e6d94862ab0da66929ce8a44fc3f392220deda5a64df733f2a5e941695e",
+   "y.tif": "513148b4bf7bbbd7a6f1d9a890450b9f34d191ba6bbf31bd81a4cd1fff900620",
+   "z.tif": "0f3a725515a151ead4c60a8c870e9428d937d061def0c1911985a80044dfba32",
+   "meta.json": "0d3fae14ff9bd548556f4cd014dc66c5b2703aa62b39f49ffc76825b35f01fbb"
+  },
+  "prediction": "PHerc1447/representations/predictions/surfaces/20250521151220-surface-20260413222639-surface-m7-L0-th0.2.zarr",
+  "vc3d": 1
+ }
+}
