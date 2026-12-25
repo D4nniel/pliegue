@@ -208,22 +208,36 @@ class NeighbourTest(unittest.TestCase):
             with tempfile.TemporaryDirectory() as folder:
                 traces,found = Path(folder)/"traces",Path(folder)/"found"
                 for j in range(-7,8):
-                    save(traces/f"w{40+j:03d}",turn(j)[:,::flip])
-                nb.export(traces/"w040",found/"w040",Roll(),2,True)
-                shutil.copytree(found/"w040"/"out1.tifxyz",found/"w040"/"in3.tifxyz")      # A wrong copy.
+                    save(traces/f"w{10+j:03d}",turn(j)[:,::flip])
+                xyz = turn(8)[:,::flip]
+                xyz[:12] = turn(7)[:12,::flip]              # Half of w018 has slipped onto w017.
+                save(traces/"w018",xyz)
+                nb.export(traces/"w010",found/"w010",Roll(),2,True)
+                shutil.copytree(found/"w010"/"out1.tifxyz",found/"w010"/"in3.tifxyz")      # A wrong copy.
                 text = io.StringIO()
                 with redirect_stdout(text):
                     windings.score(traces,found)
                 rows = list(csv.DictReader(io.StringIO(text.getvalue())))
                 self.assertEqual({r["copy"] for r in rows},{"out1","out2","in1","in2","in3"})
                 for r in rows:
-                    self.assertEqual(int(r["expected"][1:])-40,int(r["copy"][-1])*(1 if r["copy"][0]=="o" else -1)*flip)
+                    self.assertEqual(int(r["expected"][1:])-10,int(r["copy"][-1])*(1 if r["copy"][0]=="o" else -1)*flip)
+                    self.assertEqual(r["traced"],r["checked"])
                     if r["copy"]=="in3":
                         self.assertEqual(int(r["right"]),0)
                     elif r["margin"]!="0":
                         self.assertGreater(int(r["checked"]),0)
                         self.assertEqual(r["right"],r["checked"])
                         self.assertLess(float(r["square"])/int(r["right"]),1)
+                # Traces that contradict each other are left out.
+                loaded = {j:windings.Reference(traces/f"w{j:03d}") for j in (15,16,17,18)}
+                at = turn(7).reshape(-1,3).astype(float)
+                traced,agree,right,d = (f.reshape(30,70) for f in windings.compare(at,16,17,loaded))
+                self.assertTrue(traced.all()&right.all()&(d<.1).all())
+                self.assertFalse(agree[:11].any())
+                self.assertTrue(agree[14:].all())
+                agree = windings.compare(at,15,16,loaded,{16:loaded[18]})[1]       # Not a second trace of w016.
+                self.assertFalse(agree.any())
+        self.assertEqual([windings.number(j) for j in (41,42,43,45,46,47)],[41,41,42,44,44,46])
 
 if __name__ == "__main__":
     unittest.main()

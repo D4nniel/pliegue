@@ -6,6 +6,12 @@ scoring were committed before neighbours.py had been run on this scroll. Three o
 had served before, in the tests of the fills in this repository, each on its own: w024, w041
 and w047. The last two are starts.
 
+The published traces are not perfect. w042 lies mostly on the sheet of w041, and w046 on that
+of w045. w043 is the winding next to w041, and w047 the second one beyond w045. Elsewhere a
+trace slips onto the sheet of the next one for a while. The scoring counts accordingly and
+skips the places where the traces contradict each other. All this was found by comparing the
+traces with each other and with the prediction, before neighbours.py was run.
+
   python windings.py fetch TRACES                         The 37 traces, 55 MB.
   python windings.py find TRACES FOUND CACHE              Three windings on each side of each start.
   python windings.py count TRACES FOUND COUNTED CACHE     The same without looking sideways, see below.
@@ -53,8 +59,10 @@ STARTS = range(26,57,3)
 COUNT = 3
 SPAN = 4                # A node may turn out to be up to this many windings off.
 SIDEWAYS = 10.          # A trace covers a point if one of its nodes is this close along the sheet, in voxels.
+DOUBLE = {42:41,46:45}  # Traces that mostly lie on the sheet of another one.
+APART = 5.              # Two traces closer than this are on the same sheet, in voxels.
 MARGINS = (0,2,3,4)     # Lower ends of the classes of margin. Zero marks the doubtful nodes.
-FIELDS = "start,copy,expected,margin,nodes,checked,right,square,over_4".split(",")
+FIELDS = "start,copy,expected,margin,nodes,traced,traced_right,checked,right,square,over_4".split(",")
 
 def fetch(folder):
     for name in TRACES:
@@ -112,82 +120,104 @@ def count(traces,found,counted,cache):
             for f in ("margin.tif","meta.json"):
                 (out/f).write_bytes((result/name/f).read_bytes())
 
+def number(label):
+    """Place of a trace in the roll. w043 is the winding next to w041, so from there on the labels are one too high."""
+    label = DOUBLE.get(label,label)
+    return label-(label>42)
+
+def outward(xyz,good,n,slab=200.):
+    """1 if the normals, on the side VC3D calls out, face away from the axis of the scroll, else -1."""
+    at,n = xyz[good].astype(float),n[good]
+    z = (at[:,2]//slab).astype(int)
+    z -= z.min()
+    centre = np.stack([np.bincount(z,at[:,i])/np.maximum(np.bincount(z),1) for i in (0,1)],1)
+    return int(np.sign(np.median(((at[:,:2]-centre[z])*n[:,:2]).sum(1))))
+
 class Reference:
     """A traced winding as a cloud of points with normals, at half the spacing of its grid."""
     def __init__(self,folder):
         xyz,good,_,_ = read_surface(folder)
         n = neighbours.normals(xyz,good)
+        self.outward = outward(xyz,good,n)
         points,directions = [xyz[good]],[n[good]]
         for a,b in ((np.s_[1:],np.s_[:-1]),(np.s_[:,1:],np.s_[:,:-1]),(np.s_[1:,1:],np.s_[:-1,:-1])):
             both = good[a]&good[b]
             points.append((xyz[a][both]+xyz[b][both])/2)
             directions.append(n[a][both]+n[b][both])
         self.points = np.concatenate(points)
-        directions = np.concatenate(directions)
+        directions = np.concatenate(directions)*self.outward
         self.normals = directions/np.maximum(np.linalg.norm(directions,axis=1,keepdims=True),1e-9)
         self.tree = cKDTree(self.points)
 
-    def distance(self,at):
-        """Distance to the sheet along its normal. Infinite where this trace has a hole or ends."""
+    def offset(self,at):
+        """How far a point lies outside this sheet, along its normal. NaN where the trace has a hole or ends."""
         _,i = self.tree.query(at)
         d = at-self.points[i]
         along = (d*self.normals[i]).sum(1)
         sideways = np.linalg.norm(d-along[:,None]*self.normals[i],axis=1)
-        return np.where(sideways<=SIDEWAYS,np.abs(along),np.inf)
+        return np.where(sideways<=SIDEWAYS,along,np.nan)
 
-def outward(folder,slab=200.):
-    """1 if the side VC3D calls out faces away from the axis of the scroll, else -1."""
-    xyz,good,_,_ = read_surface(folder)
-    at,n = xyz[good].astype(float),neighbours.normals(xyz,good)[good]
-    z = (at[:,2]//slab).astype(int)
-    z -= z.min()
-    centre = np.stack([np.bincount(z,at[:,i])/np.maximum(np.bincount(z),1) for i in (0,1)],1)
-    return int(np.sign(np.median(((at[:,:2]-centre[z])*n[:,:2]).sum(1))))
+def compare(at,start,expected,references,doubles={}):
+    """Which nodes can be compared, where the traces agree, which nodes are right, and their distance.
 
-def compare(at,start,expected,references):
-    """Which nodes can be checked, which are right, and their distance to the expected winding.
-
-    A node can be checked where the starting and the expected winding are both traced. It is
-    right if no other traced winding is closer than the expected one.
+    A node can be compared where the starting and the expected winding are both traced. It is
+    right if no other traced winding is closer than the expected one. The published traces
+    contradict each other in places: one of them has slipped onto the sheet of the next. They
+    agree at a node if, from the winding before the two to the one after them, they pass in
+    the right order and at least APART voxels per winding from each other, and if a second
+    trace of the same winding is closer than that.
     """
-    near = {j:references[j].distance(at) for j in range(expected-SPAN,expected+SPAN+1) if j in references}
-    checked = np.isfinite(near[expected])&np.isfinite(near[start])
-    return checked,checked&(np.min(list(near.values()),0)==near[expected]),near[expected]
+    near = {j:references[j].offset(at) for j in range(expected-SPAN,expected+SPAN+1) if j in references}
+    traced = np.isfinite(near[expected])&np.isfinite(near[start])
+    agree = traced.copy()
+    last,which = np.full(len(at),np.nan),np.zeros(len(at))
+    for j in range(min(start,expected)-1,max(start,expected)+2):
+        if j in near:
+            place = -near[j]
+            here = np.isfinite(place)
+            agree &= ~(place-last<APART*(j-which))
+            last[here],which[here] = place[here],j
+            if j in doubles:
+                agree &= ~(np.abs(doubles[j].offset(at)-near[j])>=APART)
+    distance = {j:np.nan_to_num(np.abs(d),nan=np.inf) for j,d in near.items()}
+    return traced,agree,traced&(np.min(list(distance.values()),0)==distance[expected]),distance[expected]
 
 def score(traces,found):
     out = csv.writer(sys.stdout,lineterminator="\n")
     out.writerow(FIELDS)
-    folders = {int(p.name[1:]):p for p in sorted(Path(traces).iterdir()) if re.fullmatch(r"w\d{3}",p.name)}
+    labels = sorted(int(p.name[1:]) for p in Path(traces).iterdir() if re.fullmatch(r"w\d{3}",p.name))
+    names = {number(j):f"w{j:03d}" for j in labels if j not in DOUBLE}
+    doubles = {number(j):Reference(Path(traces)/f"w{j:03d}") for j in labels if j in DOUBLE}
     loaded = {}
     for result in sorted(Path(found).iterdir()):
-        start = int(result.name[1:])
-        side_out = outward(folders[start])
+        start = number(int(result.name[1:]))
         wanted = range(start-COUNT-SPAN,start+COUNT+SPAN+1)
-        loaded = {j:loaded.get(j) or Reference(folders[j]) for j in wanted if j in folders}
+        loaded = {j:loaded.get(j) or Reference(Path(traces)/names[j]) for j in wanted if j in names}
         for copy in sorted(result.glob("*.tifxyz")):
             side,k = re.fullmatch(r"(out|in)(\d).tifxyz",copy.name).groups()
-            expected = start+int(k)*(side_out if side=="out" else -side_out)     # The numbers grow outwards.
+            expected = start+int(k)*(1 if side=="out" else -1)*loaded[start].outward    # The numbers grow outwards.
             if expected not in loaded:
                 continue
             grid,good,_,_ = read_surface(copy)
-            checked,right,d = compare(grid[good].astype(float),start,expected,loaded)
+            traced,agree,right,d = compare(grid[good].astype(float),start,expected,loaded,doubles)
             margin = np.full(len(d),-1.)
             if (copy/"margin.tif").exists():
                 margin = np.asarray(Image.open(copy/"margin.tif"))[good]
             kind = np.digitize(margin,MARGINS)
             for i in np.unique(kind):
-                c,r = checked&(kind==i),right&(kind==i)
-                out.writerow([f"w{start:03d}",side+k,f"w{expected:03d}",MARGINS[i-1] if i else "all",(kind==i).sum(),
-                              c.sum(),r.sum(),f"{(d[r]**2).sum():.1f}",(d[c]>4).sum()])
+                on = kind==i
+                c,r = on&agree,on&agree&right
+                out.writerow([result.name,side+k,names[expected],MARGINS[i-1] if i else "all",on.sum(),(on&traced).sum(),
+                              (on&right).sum(),c.sum(),r.sum(),f"{(d[r]**2).sum():.1f}",(d[c]>4).sum()])
             sys.stdout.flush()
 
 def table(files):
     rows = [r for f in files for r in csv.DictReader(open(f,encoding="utf8",newline=""))]
     def line(name,chosen,every):
-        n,c,r,s,o = (sum(float(q[f]) for q in chosen) for f in FIELDS[4:])
+        n,t,a,c,r,s,o = (sum(float(q[f]) for q in chosen) for f in FIELDS[4:])
         if c:
-            print(f"{name:32s}{n/sum(float(q['nodes']) for q in every):7.1%} of the nodes, {c:9.0f} checked, "
-                  f"{r/c:6.1%} on the right winding, {(s/max(r,1))**.5:5.2f} voxels rms, {o/c:6.1%} over 4 voxels")
+            print(f"{name:26s}{n/sum(float(q['nodes']) for q in every):6.1%} of the nodes, {c:7.0f} checked, {r/c:6.1%} right, "
+                  f"{(s/max(r,1))**.5:4.2f} voxels rms, {o/c:5.1%} over 4 voxels | {t:7.0f} traced, {a/t:6.1%} right")
     for k in "123":
         every = [r for r in rows if r["copy"].endswith(k)]
         if not every:
